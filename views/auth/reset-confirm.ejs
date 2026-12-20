@@ -1,0 +1,12 @@
+<h1 class="mb-2 text-lg font-semibold"><%= user.isNew ? "Welcome" : "Set a new password?" %></h1>
+<p class="mb-5 text-sm text-muted-foreground">
+  This link signs you in as <strong class="text-foreground"><%= user.email %></strong> so you can choose <%= user.isNew ? "your" : "a new" %> password.
+</p>
+<form method="post" action="/reset/<%= token %>">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <button class="btn btn-primary w-full" type="submit"><%= user.isNew ? "Continue" : "Yes, set a new password" %></button>
+</form>
+<% if (!user.isNew) { %>
+<a class="btn btn-ghost mt-2 w-full" href="/login">No, back to sign in</a>
+<p class="mt-4 text-center text-xs text-muted-foreground">If you did not ask for this, close this page. Your password stays the same.</p>
+<% } %>

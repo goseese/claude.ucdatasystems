@@ -1,0 +1,18 @@
+<h1 class="page-title">Your account</h1>
+<p class="page-sub">You sign in as <%= currentUser.email %>.</p>
+<div class="card mt-5 max-w-xl">
+  <div class="card-body">
+    <form method="post" action="/profile" class="space-y-4">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div>
+        <label class="label" for="display_name">Your name</label>
+        <input class="input" id="display_name" name="display_name" maxlength="80" value="<%= currentUser.display_name || '' %>">
+        <p class="help">Shown to people you share a chat or project with.</p>
+      </div>
+      <div class="flex gap-2">
+        <button class="btn btn-primary" type="submit">Save</button>
+        <a class="btn btn-outline" href="/profile/password">Change password</a>
+      </div>
+    </form>
+  </div>
+</div>

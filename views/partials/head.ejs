@@ -1,0 +1,14 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= title %> | <%= siteName %></title>
+<link rel="icon" type="image/svg+xml" href="/img/icon.svg">
+<script>
+  // Before first paint, so the page never flashes the wrong theme or sidebar width.
+  (function () {
+    var d = document.documentElement, t = null, s = null;
+    try { t = localStorage.getItem("theme"); s = localStorage.getItem("sidebar"); } catch (e) {}
+    if (t === "dark" || (!t && window.matchMedia("(prefers-color-scheme: dark)").matches)) { d.classList.add("dark"); }
+    if (s === "icon") { d.setAttribute("data-sidebar", "icon"); }
+  })();
+</script>
+<link href="/css/app.css?v=<%= typeof assetV !== 'undefined' ? assetV : appVersion %>" rel="stylesheet">

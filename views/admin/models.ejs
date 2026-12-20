@@ -1,0 +1,52 @@
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="page-title">Models</h1>
+    <p class="page-sub">The models people can pick in a chat, and the prices used to estimate cost (US dollars per million tokens).</p>
+  </div>
+  <form method="post" action="/admin/models/sync">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <button class="btn btn-outline" type="submit" <%= connected ? "" : "disabled" %> title="<%= connected ? '' : 'Save an API key on Settings, Claude first' %>"><%- icon("refresh") %>Check for new models</button>
+  </form>
+</div>
+
+<div class="card mt-5 max-w-3xl">
+  <form class="card-body flex flex-wrap items-end gap-2" method="post" action="/admin/models/default">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="min-w-64 flex-1">
+      <label class="label" for="default-model">New chats start with</label>
+      <select class="input" id="default-model" name="model">
+        <% for (const m of rows.filter((r) => !r.hidden)) { %><option value="<%= m.model_id %>" <%= m.model_id === defaultModel ? "selected" : "" %>><%= m.display_name %></option><% } %>
+      </select>
+      <p class="help">Anyone can still change the model of their own chat at any time.</p>
+    </div>
+    <button class="btn btn-primary mb-[26px]" type="submit">Save</button>
+  </form>
+</div>
+
+<div class="card mt-4 overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>Model</th><th>Name shown</th><th>Input</th><th>Output</th><th>Cache write</th><th>Cache read</th><th>Shown</th><th></th></tr></thead>
+      <tbody>
+        <% for (const m of rows) { const fid = "m-" + m.model_id.replace(/[^a-z0-9-]/gi, ""); %>
+        <tr>
+          <td class="whitespace-nowrap font-mono text-xs"><%= m.model_id %><% if (m.model_id === defaultModel) { %> <span class="badge badge-blue ml-1 font-sans">Default</span><% } %></td>
+          <td><input class="input min-w-40" form="<%= fid %>" name="display_name" maxlength="120" value="<%= m.display_name %>" aria-label="Name shown"></td>
+          <% for (const k of ["input_usd", "output_usd", "cache_write_usd", "cache_read_usd"]) { %>
+          <td><input class="input w-24 tabular-nums" form="<%= fid %>" name="<%= k %>" type="number" step="0.0001" min="0" value="<%= Number(m[k]) %>" aria-label="<%= k %>"></td>
+          <% } %>
+          <td><input class="checkbox" form="<%= fid %>" type="checkbox" name="shown" value="1" <%= m.hidden ? "" : "checked" %> aria-label="Shown"></td>
+          <td class="text-right">
+            <form id="<%= fid %>" method="post" action="/admin/models/save">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <input type="hidden" name="model" value="<%= m.model_id %>">
+              <button class="btn btn-outline btn-sm" type="submit">Save</button>
+            </form>
+          </td>
+        </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<p class="help mt-3 max-w-3xl">Costs shown on this site are estimates worked out from these prices and the token counts Anthropic reports for each reply. Your Anthropic Console invoice is the exact figure. A new model stays hidden until you give it prices and tick Shown.</p>

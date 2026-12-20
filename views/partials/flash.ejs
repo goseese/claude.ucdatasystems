@@ -1,0 +1,3 @@
+<% if (flash) { const kind = ["success", "danger", "info", "warning"].includes(flash.type) ? flash.type : "info"; %>
+<div class="alert alert-<%= kind %> mb-4" role="status"><span><%= flash.msg %></span></div>
+<% } %>

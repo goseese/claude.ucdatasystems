@@ -1,0 +1,26 @@
+<h1 class="page-title">Email log</h1>
+<p class="page-sub">The last 200 emails the site tried to send, newest first.</p>
+
+<div class="card mt-5 overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>When</th><th>Kind</th><th>To</th><th>Subject</th><th>Via</th><th>Result</th></tr></thead>
+      <tbody>
+        <% if (!rows.length) { %><tr><td colspan="6" class="py-8 text-center text-muted-foreground">No email has been sent yet.</td></tr><% } %>
+        <% for (const r of rows) { %>
+        <tr>
+          <td class="whitespace-nowrap text-muted-foreground" title="<%= fmt.epoch(r.epoch, 'America/Chicago') %>"><%= fmt.ago(r.epoch, now) %></td>
+          <td class="whitespace-nowrap"><%= r.kind %></td>
+          <td><%= r.address %></td>
+          <td class="max-w-xs truncate"><%= r.subject || "" %></td>
+          <td class="whitespace-nowrap text-muted-foreground"><%= r.provider || "" %></td>
+          <td>
+            <% if (r.outcome === "sent") { %><span class="badge badge-green">Sent</span>
+            <% } else { %><span class="badge <%= r.outcome === 'failed' ? 'badge-red' : 'badge-amber' %>" title="<%= r.reason || '' %>"><%= r.outcome %></span><% if (r.reason) { %><span class="help block max-w-xs"><%= r.reason %></span><% } %><% } %>
+          </td>
+        </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>

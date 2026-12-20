@@ -1,0 +1,153 @@
+<%
+  const files = {};
+  for (const f of attached) { (files[f.message_id] = files[f.message_id] || []).push(f); }
+%>
+<div class="flex min-h-0 flex-1 flex-col" id="chat" data-uid="<%= chat.uid %>" data-super="<%= isSuper ? '1' : '' %>" <% if (openShare) { %>data-open-dialog="dlg-share"<% } %>>
+  <!-- Chat bar: title, project, model, actions -->
+  <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b bg-card px-4 py-2.5 lg:px-6">
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-2">
+        <h1 class="truncate text-sm font-semibold" id="chat-title"><%= chat.title %></h1>
+        <% if (role === "shared") { %><span class="badge badge-blue">Shared by <%= owner.name %></span><% } %>
+        <% if (role === "admin") { %><span class="badge badge-amber"><%= owner.name %>'s chat</span><% } %>
+      </div>
+      <% if (project) { %><a class="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" href="/projects/<%= project.uid %>"><%- icon("folder", "size-3") %><%= project.name %></a><% } %>
+    </div>
+    <% if (cost) { %>
+      <button class="badge <%= atLimit ? 'badge-red' : 'badge-muted' %> cursor-pointer tabular-nums" type="button" data-dialog="dlg-limit" title="Cost so far and this chat's limit. Only you see this.">$<span id="cost-total"><%= cost.total.toFixed(2) %></span> of $<%= cost.limit.toFixed(2) %></button>
+    <% } %>
+    <select class="input h-8 w-auto text-[13px]" id="model" title="The model that answers. You can change it any time.">
+      <% let known = false; for (const m of models) { if (m.model_id === chat.model) { known = true; } %>
+        <option value="<%= m.model_id %>" <%= m.model_id === chat.model ? "selected" : "" %>><%= m.display_name %></option>
+      <% } %>
+      <% if (!known) { %><option value="" selected disabled>Pick a model</option><% } %>
+    </select>
+    <% if (canEdit) { %>
+      <button class="btn btn-outline btn-sm" type="button" data-dialog="dlg-share"><%- icon("share") %>Share<% if (shares.length) { %> (<%= shares.length %>)<% } %></button>
+      <button class="btn btn-ghost btn-sm btn-icon" type="button" data-dialog="dlg-rename" title="Rename"><%- icon("pencil") %></button>
+      <form method="post" action="/chats/<%= chat.uid %>/delete" data-confirm="Delete this chat? This cannot be undone.">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn btn-ghost btn-sm btn-icon" type="submit" title="Delete"><%- icon("trash") %></button>
+      </form>
+    <% } %>
+  </div>
+
+  <!-- Messages -->
+  <div class="min-h-0 flex-1 overflow-y-auto" id="scroller">
+    <div class="mx-auto w-full max-w-3xl space-y-6 px-4 py-6" id="messages">
+      <% if (flash && !openShare) { %><%- include("../partials/flash") %><% } %>
+      <% if (!messages.length) { %>
+        <div class="py-12 text-center" id="empty">
+          <div class="mx-auto mb-3 grid size-11 place-items-center rounded-full bg-muted text-muted-foreground"><%- icon("sparkles", "size-5") %></div>
+          <p class="text-sm font-medium">Ask Claude anything</p>
+          <p class="mx-auto mt-1 max-w-sm text-sm text-muted-foreground"><%= project ? "Claude can read the files in the project " + project.name + ". Ask your question in your own words." : "Type your question below in your own words. You can attach a file or a photo." %></p>
+        </div>
+      <% } %>
+      <% for (const m of messages) { %>
+        <% if (m.role === "user") { %>
+          <div class="flex flex-col items-end gap-1" data-message="<%= m.id %>">
+            <% if (shares.length || role !== "owner") { %><div class="px-1 text-xs text-muted-foreground"><%= m.user_id === currentUser.id ? "You" : (m.display_name || m.email || "") %></div><% } %>
+            <% for (const f of files[m.id] || []) { %>
+              <a class="badge badge-muted" href="/chats/<%= chat.uid %>/files/<%= fmt.uid(f.uid) %>"><%- icon(f.kind === "image" ? "image" : "file", "size-3") %><%= f.name %></a>
+            <% } %>
+            <div class="bubble-user"><%= m.content %></div>
+          </div>
+        <% } else if (m.content) { %>
+          <div data-message="<%= m.id %>">
+            <div class="md" data-md><%= m.content %></div>
+            <% if (isSuper) { %><div class="mt-1.5 text-xs text-muted-foreground tabular-nums" title="Only you see this.">$<%= Number(m.cost_usd).toFixed(4) %> · <%= m.model %> · <%= (m.input_tokens + m.cache_read_tokens + m.cache_write_tokens).toLocaleString() %> in (<%= m.cache_read_tokens.toLocaleString() %> cached), <%= m.output_tokens.toLocaleString() %> out</div><% } %>
+          </div>
+        <% } else { %>
+          <div class="alert alert-danger" data-message="<%= m.id %>"><span>Claude could not answer this message.<% if (isSuper && m.error) { %> <span class="opacity-80"><%= m.error %></span><% } %></span></div>
+        <% } %>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- Composer -->
+  <div class="shrink-0 border-t bg-card px-4 py-3 lg:px-6">
+    <div class="mx-auto w-full max-w-3xl">
+      <% if (!connected) { %>
+        <div class="alert alert-warning mb-2"><span>This site is not connected to Claude yet.<% if (isSuper) { %> Add the API key in <a class="link" href="/admin/settings/claude">Settings, Claude</a>.<% } %></span></div>
+      <% } else if (atLimit) { %>
+        <div class="alert alert-warning mb-2" id="limit-note"><span>This chat has reached its usage limit. The site administrator has been notified.</span></div>
+      <% } %>
+      <div class="alert alert-danger mb-2" id="send-error" hidden><span></span></div>
+      <div class="mb-2 flex flex-wrap gap-1.5" id="chips"></div>
+      <form class="flex items-end gap-2 rounded-xl border bg-background p-2 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50" id="composer">
+        <input type="file" id="file-input" multiple hidden>
+        <button class="btn btn-ghost btn-icon shrink-0" type="button" id="attach" title="Attach a file or photo" aria-label="Attach a file"><%- icon("paperclip", "size-[18px]") %></button>
+        <textarea class="max-h-48 min-h-9 flex-1 resize-none bg-transparent px-1 py-1.5 text-[15px] leading-relaxed outline-none placeholder:text-muted-foreground" id="text" rows="1" placeholder="Type your message..." autofocus></textarea>
+        <button class="btn btn-primary btn-icon shrink-0 rounded-lg" type="submit" id="send" title="Send" aria-label="Send"><%- icon("send", "size-[18px]") %></button>
+      </form>
+      <p class="mt-1.5 text-center text-xs text-muted-foreground">Enter sends. Shift and Enter starts a new line. Claude can make mistakes, so check anything important.</p>
+    </div>
+  </div>
+</div>
+
+<% if (canEdit) { %>
+<dialog class="dialog" id="dlg-share">
+  <div class="card-header"><h2 class="card-title">Share this chat</h2><button class="btn btn-ghost btn-sm btn-icon" type="button" data-close aria-label="Close"><%- icon("x") %></button></div>
+  <div class="card-body space-y-4">
+    <% if (flash && openShare) { %><%- include("../partials/flash") %><% } %>
+    <form method="post" action="/chats/<%= chat.uid %>/share">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="label" for="share-email">Their email address</label>
+      <div class="flex gap-2">
+        <input class="input" id="share-email" name="email" type="email" placeholder="name@example.com" required>
+        <button class="btn btn-primary" type="submit">Share</button>
+      </div>
+      <p class="help">Type the full email of someone who already uses this site. They will be able to read this chat and add messages.</p>
+    </form>
+    <% if (shares.length) { %>
+    <div>
+      <div class="mb-1.5 text-xs font-medium text-muted-foreground">Shared with</div>
+      <ul class="divide-y rounded-lg border">
+        <% for (const s of shares) { %>
+        <li class="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+          <span class="min-w-0 truncate"><%= s.display_name ? s.display_name + " (" + s.email + ")" : s.email %></span>
+          <form method="post" action="/chats/<%= chat.uid %>/unshare">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="share" value="<%= s.id %>">
+            <button class="btn btn-ghost btn-sm text-destructive" type="submit">Remove</button>
+          </form>
+        </li>
+        <% } %>
+      </ul>
+    </div>
+    <% } %>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="dlg-rename">
+  <div class="card-header"><h2 class="card-title">Rename this chat</h2><button class="btn btn-ghost btn-sm btn-icon" type="button" data-close aria-label="Close"><%- icon("x") %></button></div>
+  <form class="card-body space-y-4" method="post" action="/chats/<%= chat.uid %>/rename">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input class="input" name="title" maxlength="200" value="<%= chat.title %>" required>
+    <div class="flex justify-end gap-2"><button class="btn btn-outline" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+<% } %>
+
+<% if (cost) { %>
+<dialog class="dialog" id="dlg-limit">
+  <div class="card-header"><h2 class="card-title">Spending limit</h2><button class="btn btn-ghost btn-sm btn-icon" type="button" data-close aria-label="Close"><%- icon("x") %></button></div>
+  <form class="card-body space-y-4" method="post" action="/chats/<%= chat.uid %>/limit">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <p class="text-sm text-muted-foreground">This chat has cost $<%= cost.total.toFixed(2) %> so far. At its limit it stops answering and you get an email. Only superusers see costs and limits.</p>
+    <div>
+      <label class="label" for="limit">Limit for this chat, in dollars</label>
+      <input class="input" id="limit" name="limit" type="number" min="0" step="0.01" value="<%= cost.own ? cost.limit.toFixed(2) : '' %>" placeholder="<%= cost.limit.toFixed(2) %> (site default)">
+      <p class="help">Leave blank to use the site default.</p>
+    </div>
+    <div class="flex justify-end gap-2"><button class="btn btn-outline" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+<% } %>
+
+<link href="/vendor/hljs-light.min.css" rel="stylesheet" id="hljs-light">
+<link href="/vendor/hljs-dark.min.css" rel="stylesheet" id="hljs-dark" disabled>
+<script src="/vendor/marked.umd.js" defer></script>
+<script src="/vendor/purify.min.js" defer></script>
+<script src="/vendor/highlight.min.js" defer></script>
+<script src="/js/chat.js?v=<%= assetV %>" defer></script>

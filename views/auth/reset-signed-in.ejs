@@ -1,0 +1,7 @@
+<h1 class="mb-2 text-lg font-semibold">You are already signed in</h1>
+<p class="mb-5 text-sm text-muted-foreground">You are signed in as <strong class="text-foreground"><%= email %></strong>. To use this link, sign out first and open it again.</p>
+<a class="btn btn-primary w-full" href="/">Go to the site</a>
+<form method="post" action="/logout" class="mt-2">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <button class="btn btn-ghost w-full" type="submit">Sign out</button>
+</form>

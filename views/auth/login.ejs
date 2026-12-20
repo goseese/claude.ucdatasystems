@@ -1,0 +1,16 @@
+<h1 class="mb-1 text-lg font-semibold">Sign in</h1>
+<p class="mb-5 text-sm text-muted-foreground">Use the email address you were invited with.</p>
+<% if (error) { %><div class="alert alert-danger mb-4"><%= error %></div><% } %>
+<form method="post" action="/login" class="space-y-4">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div>
+    <label class="label" for="login">Email</label>
+    <input class="input" id="login" name="login" type="email" autocomplete="username" required autofocus value="<%= values.login || '' %>">
+  </div>
+  <div>
+    <label class="label" for="password">Password</label>
+    <input class="input" id="password" name="password" type="password" autocomplete="current-password" required>
+  </div>
+  <button class="btn btn-primary w-full" type="submit">Sign in</button>
+</form>
+<p class="mt-4 text-center text-sm"><a class="link text-muted-foreground" href="/forgot-password">Forgot your password?</a></p>

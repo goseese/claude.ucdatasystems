@@ -1,0 +1,73 @@
+<% const base = "/admin/users/" + u.uid; %>
+<a class="mb-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" href="/admin/users"><%- icon("arrow-left", "size-3") %>Users</a>
+<div class="flex flex-wrap items-center gap-2">
+  <h1 class="page-title"><%= u.name || u.email %></h1>
+  <% if (u.isSuper) { %><span class="badge badge-blue">Superuser</span><% } %>
+  <% if (u.off) { %><span class="badge badge-red">Off</span>
+  <% } else if (u.invited) { %><span class="badge badge-amber">Invited, no password yet</span>
+  <% } else { %><span class="badge badge-green">Active</span><% } %>
+</div>
+<p class="page-sub"><%= u.email %>. Last sign in: <%= fmt.ago(u.lastLogin, now) %>. <%= spend.chats %> chat<%= spend.chats === 1 ? "" : "s" %>, $<%= spend.cost.toFixed(2) %> spent.</p>
+
+<% if (adminLink) { %>
+<div class="card mt-5 max-w-2xl border-chart-1/40">
+  <div class="card-header"><h2 class="card-title"><%= adminLink.invite ? "Invite link" : "Set password link" %></h2></div>
+  <div class="card-body space-y-3">
+    <% if (adminLink.emailed) { %>
+      <p class="text-sm">This link was emailed to <%= u.email %>. You can also copy it and text it.</p>
+    <% } else { %>
+      <div class="alert alert-warning"><span>The email was not sent<%= adminLink.reason ? " (" + adminLink.reason + ")" : " because email is not set up yet" %>. Copy the link and send it yourself.</span></div>
+    <% } %>
+    <div class="flex gap-2">
+      <input class="input font-mono text-xs" id="admin-link" readonly value="<%= adminLink.url %>" onfocus="this.select()">
+      <button class="btn btn-primary" type="button" data-copy="#admin-link">Copy</button>
+    </div>
+    <p class="help">It works once and is good for <%= adminLink.hours %> hours. It is shown only this one time. Make a new one any time with the button below.</p>
+  </div>
+</div>
+<% } %>
+
+<div class="mt-5 grid max-w-4xl gap-4 lg:grid-cols-2">
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">Details</h2></div>
+    <form class="card-body space-y-4" method="post" action="<%= base %>">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div>
+        <label class="label" for="display_name">Name</label>
+        <input class="input" id="display_name" name="display_name" maxlength="80" value="<%= u.name %>">
+      </div>
+      <label class="flex items-center gap-2 text-sm">
+        <input class="checkbox" type="checkbox" name="is_superadmin" value="1" <%= u.isSuper ? "checked" : "" %>>
+        Superuser
+      </label>
+      <button class="btn btn-primary" type="submit">Save</button>
+    </form>
+  </div>
+
+  <div class="space-y-4">
+    <div class="card">
+      <div class="card-header"><h2 class="card-title"><%= u.invited ? "Invite" : "Password" %></h2></div>
+      <div class="card-body">
+        <p class="text-sm text-muted-foreground"><%= u.invited ? "Send the invite again. The old link stops working." : "Send a link that lets them choose a new password." %> The link is emailed and also shown here so you can text it.</p>
+        <form class="mt-3" method="post" action="<%= base %>/reset-link">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-outline" type="submit" <%= u.off ? "disabled" : "" %>><%- icon("key") %><%= u.invited ? "Send invite again" : "Send reset password link" %></button>
+        </form>
+      </div>
+    </div>
+
+    <% if (!u.isMe) { %>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Access</h2></div>
+      <div class="card-body">
+        <p class="text-sm text-muted-foreground"><%= u.off ? "This user is turned off and cannot sign in. Their chats and projects are kept." : "Turning a user off stops them signing in and signs them out now. Their chats and projects are kept." %></p>
+        <form class="mt-3" method="post" action="<%= base %>/offline" <%- u.off ? "" : 'data-confirm="Turn this user off? They will be signed out and cannot sign in."' %>>
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="action" value="<%= u.off ? 'online' : 'offline' %>">
+          <button class="btn <%= u.off ? 'btn-primary' : 'btn-danger' %>" type="submit"><%= u.off ? "Turn on" : "Turn off" %></button>
+        </form>
+      </div>
+    </div>
+    <% } %>
+  </div>
+</div>

@@ -1,0 +1,16 @@
+<h1 class="mb-1 text-lg font-semibold">Reset your password</h1>
+<% if (sent) { %>
+  <div class="alert alert-success my-4">If that email belongs to a member, a link to set a new password is on its way. Check your inbox and your spam folder.</div>
+  <a class="btn btn-outline w-full" href="/login">Back to sign in</a>
+<% } else { %>
+  <p class="mb-5 text-sm text-muted-foreground">Enter your email and we will send you a link to set a new password.</p>
+  <form method="post" action="/forgot-password" class="space-y-4">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div>
+      <label class="label" for="login">Email</label>
+      <input class="input" id="login" name="login" type="email" autocomplete="username" required autofocus>
+    </div>
+    <button class="btn btn-primary w-full" type="submit">Send the link</button>
+  </form>
+  <p class="mt-4 text-center text-sm"><a class="link text-muted-foreground" href="/login">Back to sign in</a></p>
+<% } %>

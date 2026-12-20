@@ -1,0 +1,49 @@
+{
+  "name": "claude-collab",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node app.js",
+    "dev": "nodemon --watch . --ext js,ejs,json --ignore public/ --ignore views/ app.js",
+    "create-db": "node scripts/create-db.js",
+    "migrate": "node scripts/migrate.js",
+    "seed": "node scripts/seed.js",
+    "build:css": "tailwindcss -i ./assets/app.css -o ./public/css/app.css --minify",
+    "build:vendor": "node scripts/build-vendor.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.23.0",
+    "@aws-sdk/client-sesv2": "3.1141.0",
+    "@sendgrid/mail": "8.1.6",
+    "adm-zip": "0.6.1",
+    "bcryptjs": "3.0.3",
+    "connect-session-knex": "5.0.0",
+    "dotenv": "17.4.2",
+    "ejs": "6.0.1",
+    "express": "4.22.2",
+    "express-ejs-layouts": "2.5.1",
+    "express-session": "1.19.0",
+    "express-validator": "7.3.2",
+    "helmet": "8.3.0",
+    "knex": "3.3.0",
+    "multer": "2.4.0",
+    "nodemailer": "10.0.10",
+    "pg": "8.23.0",
+    "pino": "10.3.1"
+  },
+  "devDependencies": {
+    "@highlightjs/cdn-assets": "11.13.0",
+    "@tailwindcss/cli": "4.3.5",
+    "@tailwindcss/typography": "0.5.20",
+    "dompurify": "3.5.1",
+    "highlight.js": "11.13.0",
+    "lucide-static": "1.94.0",
+    "marked": "18.4.2",
+    "nodemon": "3.1.14",
+    "tailwindcss": "4.3.5"
+  }
+}

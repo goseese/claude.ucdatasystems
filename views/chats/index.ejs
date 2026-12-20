@@ -1,0 +1,45 @@
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="page-title">Chats</h1>
+    <p class="page-sub"><%= all ? "Every chat on the site." : "Your chats, and chats other people shared with you." %></p>
+  </div>
+  <div class="flex items-center gap-2">
+    <% if (isSuper) { %>
+      <div class="tabs">
+        <a class="tab <%= all ? '' : 'tab-active' %>" href="/chats">Mine</a>
+        <a class="tab <%= all ? 'tab-active' : '' %>" href="/chats?all=1">Everyone's</a>
+      </div>
+    <% } %>
+    <form method="post" action="/chats">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn btn-primary" type="submit"><%- icon("plus") %>New chat</button>
+    </form>
+  </div>
+</div>
+
+<div class="card mt-5 overflow-hidden">
+  <% if (!rows.length) { %>
+    <div class="p-10 text-center">
+      <div class="mx-auto mb-3 grid size-11 place-items-center rounded-full bg-muted text-muted-foreground"><%- icon("message-square", "size-5") %></div>
+      <p class="text-sm font-medium">No chats yet</p>
+      <p class="mt-1 text-sm text-muted-foreground">Start a chat to ask Claude a question. Open a project first if your question is about its files.</p>
+    </div>
+  <% } else { %>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>Chat</th><th>Project</th><th>Owner</th><th>Last used</th><% if (isSuper) { %><th class="text-right">Cost</th><% } %></tr></thead>
+      <tbody>
+        <% for (const c of rows) { const mine = c.owner_id === currentUser.id; %>
+        <tr>
+          <td class="max-w-md"><a class="link block truncate" href="/chats/<%= fmt.uid(c.uid) %>"><%= c.title %></a></td>
+          <td><% if (c.project_name) { %><a class="badge badge-muted" href="/projects/<%= fmt.uid(c.project_uid) %>"><%- icon("folder", "size-3") %><%= c.project_name %></a><% } %></td>
+          <td class="whitespace-nowrap text-muted-foreground"><%= mine ? "You" : (c.owner_name || c.owner_email) %><% if (!mine && !all) { %> <span class="badge badge-blue">Shared</span><% } %></td>
+          <td class="whitespace-nowrap text-muted-foreground"><%= fmt.ago(c.updated_epoch, now) %></td>
+          <% if (isSuper) { %><td class="text-right whitespace-nowrap tabular-nums">$<%= Number(c.total_cost).toFixed(2) %></td><% } %>
+        </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+  <% } %>
+</div>

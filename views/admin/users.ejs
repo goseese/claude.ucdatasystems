@@ -1,0 +1,81 @@
+<%
+  const arrow = (key) => f.sort === key ? (f.dir === "asc" ? " \u2191" : " \u2193") : "";
+%>
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="page-title">Users</h1>
+    <p class="page-sub">People are added here by invitation. Nobody can sign up on their own.</p>
+  </div>
+  <button class="btn btn-primary" type="button" data-dialog="dlg-add"><%- icon("plus") %>Add user</button>
+</div>
+
+<form class="mt-5 flex max-w-md gap-2" method="get" action="/admin/users">
+  <input class="input" type="search" name="q" value="<%= f.q %>" placeholder="Search by name or email" aria-label="Search users">
+  <button class="btn btn-outline" type="submit"><%- icon("search") %>Search</button>
+</form>
+
+<div class="card mt-4 overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead>
+        <tr>
+          <th><a href="<%= sortLink('email') %>">Email<%= arrow("email") %></a></th>
+          <th><a href="<%= sortLink('name') %>">Name<%= arrow("name") %></a></th>
+          <th>Role</th>
+          <th><a href="<%= sortLink('status') %>">Status<%= arrow("status") %></a></th>
+          <th><a href="<%= sortLink('login') %>">Last sign in<%= arrow("login") %></a></th>
+          <th class="text-right">Cost</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!rows.length) { %><tr><td colspan="6" class="py-8 text-center text-muted-foreground">No users match.</td></tr><% } %>
+        <% for (const r of rows) { %>
+        <tr>
+          <td><a class="link" href="/admin/users/<%= r.uid %>"><%= r.email %></a></td>
+          <td class="text-muted-foreground"><%= r.name || "" %></td>
+          <td><% if (r.isSuper) { %><span class="badge badge-blue">Superuser</span><% } else { %><span class="badge badge-muted">User</span><% } %></td>
+          <td>
+            <% if (r.off) { %><span class="badge badge-red">Off</span>
+            <% } else if (r.invited) { %><span class="badge badge-amber">Invited</span>
+            <% } else { %><span class="badge badge-green">Active</span><% } %>
+          </td>
+          <td class="whitespace-nowrap text-muted-foreground"><%= fmt.ago(r.lastLogin, now) %></td>
+          <td class="text-right tabular-nums">$<%= r.cost.toFixed(2) %></td>
+        </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="mt-3 flex items-center justify-between text-sm text-muted-foreground">
+  <span><%= total %> user<%= total === 1 ? "" : "s" %></span>
+  <% if (pages > 1) { %>
+  <span class="flex items-center gap-2">
+    <% if (f.page > 1) { %><a class="btn btn-outline btn-sm" href="<%= link({ page: f.page - 1 }) %>">Previous</a><% } %>
+    <span>Page <%= f.page %> of <%= pages %></span>
+    <% if (f.page < pages) { %><a class="btn btn-outline btn-sm" href="<%= link({ page: f.page + 1 }) %>">Next</a><% } %>
+  </span>
+  <% } %>
+</div>
+
+<dialog class="dialog" id="dlg-add" <%- newUser ? 'data-open-dialog="dlg-add"' : "" %>>
+  <div class="card-header"><h2 class="card-title">Add user</h2><button class="btn btn-ghost btn-sm btn-icon" type="button" data-close aria-label="Close"><%- icon("x") %></button></div>
+  <form class="card-body space-y-4" method="post" action="/admin/users">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div>
+      <label class="label" for="email">Email</label>
+      <input class="input" id="email" name="email" type="email" maxlength="254" required value="<%= newUser ? newUser.email : '' %>">
+      <p class="help">They sign in with this. An invite link is emailed, and shown to you so you can text it. It is good for <%= linkHours %> hours.</p>
+    </div>
+    <div>
+      <label class="label" for="display_name">Name (optional)</label>
+      <input class="input" id="display_name" name="display_name" maxlength="80" value="<%= newUser ? newUser.display_name : '' %>">
+    </div>
+    <label class="flex items-center gap-2 text-sm">
+      <input class="checkbox" type="checkbox" name="is_superadmin" value="1" <%= newUser && newUser.superadmin ? "checked" : "" %>>
+      Superuser (sees everything, including costs, and can change settings)
+    </label>
+    <div class="flex justify-end gap-2"><button class="btn btn-outline" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit">Add and invite</button></div>
+  </form>
+</dialog>

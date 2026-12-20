@@ -1,0 +1,110 @@
+<%
+  const usd = (v) => "$" + Number(v || 0).toFixed(2);
+  const num = (v) => Number(v || 0).toLocaleString("en-US");
+  const label = { "7d": "7 days", "30d": "30 days", "90d": "90 days", "365d": "1 year" };
+%>
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="page-title">Usage and cost</h1>
+    <p class="page-sub">Estimated from token counts and the prices on the Models page. Only superusers see this.</p>
+  </div>
+  <div class="tabs">
+    <% for (const r of ranges) { %><a class="tab <%= r === range ? 'tab-active' : '' %>" href="/admin/usage?range=<%= r %>"><%= label[r] %></a><% } %>
+  </div>
+</div>
+
+<div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  <div class="card p-5"><p class="text-xs text-muted-foreground">Cost, last <%= label[range] %></p><p class="mt-1 text-2xl font-semibold tabular-nums"><%= usd(total.cost) %></p></div>
+  <div class="card p-5"><p class="text-xs text-muted-foreground">This month<%= month.cap ? " of " + usd(month.cap) + " cap" : "" %></p><p class="mt-1 text-2xl font-semibold tabular-nums"><%= usd(month.spent) %></p></div>
+  <div class="card p-5"><p class="text-xs text-muted-foreground">Replies</p><p class="mt-1 text-2xl font-semibold tabular-nums"><%= num(total.replies) %></p></div>
+  <div class="card p-5"><p class="text-xs text-muted-foreground">Tokens in / out</p><p class="mt-1 text-2xl font-semibold tabular-nums"><%= num(Number(total.input || 0) + Number(total.cache_read || 0) + Number(total.cache_write || 0)) %> / <%= num(total.output) %></p></div>
+</div>
+
+<% if (atLimit.length) { %>
+<div class="card mt-4 overflow-hidden">
+  <div class="card-header"><h2 class="card-title">Chats at their limit</h2><span class="text-xs text-muted-foreground">Open a chat to raise its limit.</span></div>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>Chat</th><th>Owner</th><th class="text-right">Spent</th><th class="text-right">Limit</th></tr></thead>
+      <tbody>
+        <% for (const c of atLimit) { %>
+        <tr>
+          <td class="max-w-md"><a class="link block truncate" href="/chats/<%= fmt.uid(c.uid) %>"><%= c.title %></a></td>
+          <td class="text-muted-foreground"><%= c.email %></td>
+          <td class="text-right tabular-nums"><%= usd(c.total_cost) %></td>
+          <td class="text-right tabular-nums"><%= usd(c.limit_usd === null ? siteLimit : c.limit_usd) %></td>
+        </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<% } %>
+
+<div class="mt-4 grid gap-4 lg:grid-cols-2">
+  <div class="card overflow-hidden">
+    <div class="card-header"><h2 class="card-title">By user</h2></div>
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead><tr><th>User</th><th class="text-right">Replies</th><th class="text-right">Cost</th></tr></thead>
+        <tbody>
+          <% if (!byUser.length) { %><tr><td colspan="3" class="py-6 text-center text-muted-foreground">Nothing in this period.</td></tr><% } %>
+          <% for (const r of byUser) { %>
+          <tr><td><a class="link" href="/admin/users/<%= fmt.uid(r.uid) %>"><%= r.display_name || r.email %></a></td><td class="text-right tabular-nums"><%= num(r.replies) %></td><td class="text-right tabular-nums"><%= usd(r.cost) %></td></tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card overflow-hidden">
+    <div class="card-header"><h2 class="card-title">By project</h2></div>
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead><tr><th>Project</th><th class="text-right">Replies</th><th class="text-right">Cost</th></tr></thead>
+        <tbody>
+          <% if (!byProject.length) { %><tr><td colspan="3" class="py-6 text-center text-muted-foreground">Nothing in this period.</td></tr><% } %>
+          <% for (const r of byProject) { %>
+          <tr><td><% if (r.uid) { %><a class="link" href="/projects/<%= fmt.uid(r.uid) %>"><%= r.name %></a><% } else { %><span class="text-muted-foreground">Chats outside a project</span><% } %></td><td class="text-right tabular-nums"><%= num(r.replies) %></td><td class="text-right tabular-nums"><%= usd(r.cost) %></td></tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card mt-4 overflow-hidden">
+  <div class="card-header"><h2 class="card-title">By model</h2></div>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>Model</th><th class="text-right">Replies</th><th class="text-right">Input</th><th class="text-right">Cache read</th><th class="text-right">Cache write</th><th class="text-right">Output</th><th class="text-right">Cost</th></tr></thead>
+      <tbody>
+        <% if (!byModel.length) { %><tr><td colspan="7" class="py-6 text-center text-muted-foreground">Nothing in this period.</td></tr><% } %>
+        <% for (const r of byModel) { %>
+        <tr><td class="font-mono text-xs"><%= r.model %></td><td class="text-right tabular-nums"><%= num(r.replies) %></td><td class="text-right tabular-nums"><%= num(r.input) %></td><td class="text-right tabular-nums"><%= num(r.cache_read) %></td><td class="text-right tabular-nums"><%= num(r.cache_write) %></td><td class="text-right tabular-nums"><%= num(r.output) %></td><td class="text-right tabular-nums"><%= usd(r.cost) %></td></tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card mt-4 overflow-hidden">
+  <div class="card-header"><h2 class="card-title">Most expensive chats</h2></div>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>Chat</th><th>Owner</th><th class="text-right">In period</th><th class="text-right">All time</th><th class="text-right">Limit</th></tr></thead>
+      <tbody>
+        <% if (!byChat.length) { %><tr><td colspan="5" class="py-6 text-center text-muted-foreground">Nothing in this period.</td></tr><% } %>
+        <% for (const c of byChat) { %>
+        <tr>
+          <td class="max-w-md"><% if (c.delete_epoch) { %><span class="block truncate text-muted-foreground"><%= c.title %> (deleted)</span><% } else { %><a class="link block truncate" href="/chats/<%= fmt.uid(c.uid) %>"><%= c.title %></a><% } %></td>
+          <td class="text-muted-foreground"><%= c.email %></td>
+          <td class="text-right tabular-nums"><%= usd(c.cost) %></td>
+          <td class="text-right tabular-nums"><%= usd(c.total_cost) %></td>
+          <td class="text-right tabular-nums"><%= usd(c.limit_usd === null ? siteLimit : c.limit_usd) %></td>
+        </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>

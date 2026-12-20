@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <%- include("../partials/head") %>
+  <meta name="csrf-token" content="<%= csrfToken %>">
+</head>
+<% const full = typeof fullHeight !== "undefined" && fullHeight; const who = currentUser ? (currentUser.display_name || currentUser.email) : ""; %>
+<body>
+<div class="flex min-h-svh w-full">
+  <div class="sidebar-gap"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="flex h-16 shrink-0 items-center gap-2.5 overflow-hidden px-4">
+      <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground"><%- icon("sparkles", "size-5") %></span>
+      <span class="nav-text truncate text-sm font-semibold tracking-tight"><%= siteName %></span>
+    </div>
+    <div class="px-3 pb-1">
+      <form method="post" action="/chats">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn btn-primary w-full" type="submit" title="New chat"><%- icon("plus") %><span class="nav-text">New chat</span></button>
+      </form>
+    </div>
+    <nav class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-2">
+      <% for (const section of nav || []) { %>
+        <% if (section.label) { %><div class="nav-label"><%= section.label %></div><% } %>
+        <% for (const item of section.items) { %>
+          <a class="nav-item <%= item.active ? 'nav-item-active' : '' %>" href="<%= item.path %>" title="<%= item.label %>"><%- icon(item.icon, "size-[18px]") %><span class="nav-text truncate"><%= item.label %></span></a>
+        <% } %>
+      <% } %>
+    </nav>
+    <div class="border-t p-3">
+      <a class="nav-item <%= typeof title !== 'undefined' && title === 'Your account' ? 'nav-item-active' : '' %>" href="/profile" title="Your account"><%- icon("user", "size-[18px]") %><span class="nav-text truncate"><%= who %></span></a>
+      <form method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="nav-item w-full cursor-pointer" type="submit" title="Sign out"><%- icon("log-out", "size-[18px]") %><span class="nav-text">Sign out</span></button>
+      </form>
+    </div>
+  </aside>
+  <div class="fixed inset-0 z-40 hidden bg-black/50 lg:hidden" id="nav-overlay"></div>
+
+  <div class="flex min-w-0 flex-1 flex-col <%= full ? 'h-svh' : '' %>">
+    <header class="sticky top-0 z-30 flex h-16 w-full shrink-0 items-center gap-2 border-b bg-card px-4 lg:px-6">
+      <button class="btn btn-ghost btn-icon" type="button" id="nav-toggle" title="Menu" aria-label="Menu"><%- icon("menu", "size-[18px]") %></button>
+      <div class="min-w-0 flex-1"><% if (typeof headerHtml !== "undefined" && headerHtml) { %><%- headerHtml %><% } else { %><div class="truncate text-sm font-medium"><%= title %></div><% } %></div>
+      <button class="btn btn-ghost btn-icon" type="button" id="theme-toggle" title="Light or dark" aria-label="Light or dark"><span class="dark:hidden"><%- icon("moon", "size-[18px]") %></span><span class="hidden dark:inline"><%- icon("sun", "size-[18px]") %></span></button>
+    </header>
+    <% if (full) { %>
+      <main class="flex min-h-0 flex-1 flex-col"><%- body %></main>
+    <% } else { %>
+      <main class="mx-auto w-full max-w-6xl flex-1 p-4 lg:p-6">
+        <%- include("../partials/flash") %>
+        <%- body %>
+      </main>
+    <% } %>
+  </div>
+</div>
+<script src="/js/app.js?v=<%= typeof assetV !== 'undefined' ? assetV : appVersion %>"></script>
+</body>
+</html>

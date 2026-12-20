@@ -1,0 +1,187 @@
+<%
+  const base = "/projects/" + project.uid;
+  const size = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+  const tabs = [["chats", "Chats"], ["files", "Files (" + files.length + ")"], ["instructions", canEdit ? "Instructions" : "About"]];
+  if (canEdit) { tabs.push(["sharing", "Sharing" + (shares.length ? " (" + shares.length + ")" : "")]); }
+%>
+<div class="flex flex-wrap items-start justify-between gap-3">
+  <div class="min-w-0">
+    <a class="mb-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" href="/projects"><%- icon("arrow-left", "size-3") %>Projects</a>
+    <div class="flex items-center gap-2">
+      <h1 class="page-title truncate"><%= project.name %></h1>
+      <% if (role === "shared") { %><span class="badge badge-blue">Shared by <%= owner.name %></span><% } %>
+      <% if (role === "admin") { %><span class="badge badge-amber"><%= owner.name %>'s project</span><% } %>
+    </div>
+    <% if (project.description) { %><p class="page-sub"><%= project.description %></p><% } %>
+  </div>
+  <div class="flex items-center gap-2">
+    <% if (cost !== null) { %><span class="badge badge-muted tabular-nums" title="Cost of every chat in this project. Only you see this.">$<%= cost.toFixed(2) %></span><% } %>
+    <form method="post" action="/chats">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="project" value="<%= project.uid %>">
+      <button class="btn btn-primary" type="submit"><%- icon("plus") %>New chat in this project</button>
+    </form>
+  </div>
+</div>
+
+<div class="tabs mt-5">
+  <% for (const t of tabs) { %><a class="tab <%= tab === t[0] ? 'tab-active' : '' %>" href="<%= base %>?tab=<%= t[0] %>"><%= t[1] %></a><% } %>
+</div>
+
+<% if (tab === "chats") { %>
+<div class="card mt-4 overflow-hidden">
+  <% if (!chats.length) { %>
+    <div class="p-10 text-center">
+      <p class="text-sm font-medium">No chats in this project yet</p>
+      <p class="mt-1 text-sm text-muted-foreground">Start one to ask Claude about this project's files.</p>
+    </div>
+  <% } else { %>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>Chat</th><th>Owner</th><th>Last used</th><% if (isSuper) { %><th class="text-right">Cost</th><% } %></tr></thead>
+      <tbody>
+        <% for (const c of chats) { %>
+        <tr>
+          <td class="max-w-md"><a class="link block truncate" href="/chats/<%= fmt.uid(c.uid) %>"><%= c.title %></a></td>
+          <td class="whitespace-nowrap text-muted-foreground"><%= c.owner_id === currentUser.id ? "You" : (c.owner_name || c.owner_email) %></td>
+          <td class="whitespace-nowrap text-muted-foreground"><%= fmt.ago(c.updated_epoch, now) %></td>
+          <% if (isSuper) { %><td class="text-right tabular-nums">$<%= Number(c.total_cost).toFixed(2) %></td><% } %>
+        </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+  <% } %>
+</div>
+<% } %>
+
+<% if (tab === "files") { %>
+<% if (canEdit) { %>
+<div class="card mt-4" id="uploader" data-url="<%= base %>/files" data-max="<%= maxMb %>">
+  <div class="card-body">
+    <label class="flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed px-4 py-8 text-center transition-colors hover:bg-muted/40" id="drop">
+      <span class="mb-2 grid size-10 place-items-center rounded-full bg-muted text-muted-foreground"><%- icon("upload", "size-5") %></span>
+      <span class="text-sm font-medium">Choose files, or drop them here</span>
+      <span class="mt-1 text-xs text-muted-foreground">PDF, pictures, text and code files, or a zip of them. Up to <%= maxMb %> MB each.</span>
+      <input type="file" id="upload-input" multiple hidden>
+    </label>
+    <div class="mt-3 text-sm" id="upload-status" hidden></div>
+  </div>
+</div>
+<% } %>
+<% if (files.length && sizes.mode === "search") { %>
+  <div class="alert alert-info mt-4"><span>These files are too large for Claude to read all at once, so for each question it is given the passages that match best. Asking with specific words (a part name, a section title, an error code) gives better answers.</span></div>
+<% } %>
+<div class="card mt-4 overflow-hidden">
+  <% if (!files.length) { %>
+    <div class="p-10 text-center">
+      <p class="text-sm font-medium">No files yet</p>
+      <p class="mt-1 text-sm text-muted-foreground"><%= canEdit ? "Add a manual, drawings or notes. Every chat in this project can then use them." : "The owner has not added any files." %></p>
+    </div>
+  <% } else { %>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>File</th><th>Size</th><th>Status</th><% if (canEdit) { %><th></th><% } %></tr></thead>
+      <tbody>
+        <% for (const f of files) { %>
+        <tr>
+          <td class="max-w-lg"><a class="link flex items-center gap-2" href="<%= base %>/files/<%= fmt.uid(f.uid) %>"><%- icon(f.kind === "image" ? "image" : "file", "size-4 text-muted-foreground") %><span class="truncate"><%= f.name %></span></a></td>
+          <td class="whitespace-nowrap text-muted-foreground"><%= size(Number(f.size_bytes)) %><% if (f.page_count) { %>, <%= f.page_count %> page<%= Number(f.page_count) === 1 ? "" : "s" %><% } %></td>
+          <td>
+            <% if (f.status === "failed") { %><span class="badge badge-red" title="<%= f.error %>">Not readable</span><div class="mt-1 max-w-xs text-xs text-muted-foreground"><%= f.error %></div>
+            <% } else if (f.kind === "image") { %><span class="badge badge-green">Ready (picture)</span>
+            <% } else if (f.send_native) { %><span class="badge badge-green" title="This PDF has no text layer, so Claude reads its pages as pictures.">Ready (scanned)</span>
+            <% } else { %><span class="badge badge-green">Ready</span><% } %>
+          </td>
+          <% if (canEdit) { %>
+          <td class="text-right">
+            <form method="post" action="<%= base %>/files/<%= fmt.uid(f.uid) %>/delete" data-confirm="Remove <%= f.name %> from this project?">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button class="btn btn-ghost btn-sm btn-icon" type="submit" title="Remove"><%- icon("trash") %></button>
+            </form>
+          </td>
+          <% } %>
+        </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+  <% } %>
+</div>
+<% if (canEdit) { %><script src="/js/upload.js?v=<%= assetV %>" defer></script><% } %>
+<% } %>
+
+<% if (tab === "instructions") { %>
+<div class="card mt-4 max-w-3xl">
+  <div class="card-body">
+    <% if (canEdit) { %>
+    <form method="post" action="<%= base %>" class="space-y-4">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div>
+        <label class="label" for="name">Name</label>
+        <input class="input" id="name" name="name" maxlength="120" required value="<%= project.name %>">
+      </div>
+      <div>
+        <label class="label" for="description">What is it for?</label>
+        <input class="input" id="description" name="description" maxlength="500" value="<%= project.description %>">
+      </div>
+      <div>
+        <label class="label" for="instructions">Instructions for Claude</label>
+        <textarea class="input" id="instructions" name="instructions" rows="10" maxlength="50000" placeholder="For example: The people asking are field technicians. Always give the manual page number. Remind them to lock out power before opening the cabinet."><%= project.instructions %></textarea>
+        <p class="help">Claude follows these in every chat in this project.</p>
+      </div>
+      <button class="btn btn-primary" type="submit">Save</button>
+    </form>
+    <% } else { %>
+      <p class="text-sm"><%= project.description || "No description." %></p>
+      <p class="mt-3 text-sm text-muted-foreground">This project belongs to <%= owner.name %>. You can read its files and start your own chats in it. Your chats stay private unless you share them.</p>
+    <% } %>
+  </div>
+</div>
+<% if (canEdit) { %>
+<div class="card mt-4 max-w-3xl border-destructive/30">
+  <div class="card-body flex flex-wrap items-center justify-between gap-3">
+    <div><div class="text-sm font-medium">Delete this project</div><div class="text-sm text-muted-foreground">Its chats are kept, but they can no longer use the files.</div></div>
+    <form method="post" action="<%= base %>/delete" data-confirm="Delete the project <%= project.name %>? This cannot be undone.">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn btn-danger" type="submit">Delete project</button>
+    </form>
+  </div>
+</div>
+<% } %>
+<% } %>
+
+<% if (tab === "sharing" && canEdit) { %>
+<div class="card mt-4 max-w-3xl">
+  <div class="card-body space-y-4">
+    <form method="post" action="<%= base %>/share">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="label" for="share-email">Share with someone</label>
+      <div class="flex gap-2">
+        <input class="input" id="share-email" name="email" type="email" placeholder="name@example.com" required>
+        <button class="btn btn-primary" type="submit">Share</button>
+      </div>
+      <p class="help">Type the full email of someone who already uses this site. They will be able to read the files and start their own chats in this project. They cannot change it.</p>
+    </form>
+    <% if (shares.length) { %>
+    <div>
+      <div class="mb-1.5 text-xs font-medium text-muted-foreground">Shared with</div>
+      <ul class="divide-y rounded-lg border">
+        <% for (const s of shares) { %>
+        <li class="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+          <span class="min-w-0 truncate"><%= s.display_name ? s.display_name + " (" + s.email + ")" : s.email %></span>
+          <form method="post" action="<%= base %>/unshare">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="share" value="<%= s.id %>">
+            <button class="btn btn-ghost btn-sm text-destructive" type="submit">Remove</button>
+          </form>
+        </li>
+        <% } %>
+      </ul>
+    </div>
+    <% } else { %>
+      <p class="text-sm text-muted-foreground">Only you can see this project.</p>
+    <% } %>
+  </div>
+</div>
+<% } %>

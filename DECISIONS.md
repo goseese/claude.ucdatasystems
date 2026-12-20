@@ -1,0 +1,52 @@
+# Decisions
+
+Why things are the way they are. Add to the end; do not rewrite history.
+
+## Claude is reached with a Console API key, not a subscription (2026-12-20)
+
+Anthropic's terms allow a Claude subscription (OAuth token) only for the subscriber's own use of
+Claude Code and the Claude apps. An app that sends other people's messages must use an API key
+(code.claude.com/docs/en/legal-and-compliance). So the site uses the Anthropic SDK with a key
+from the Console, saved encrypted in the settings table (ANTHROPIC_API_KEY), billed to that
+Console account's credits.
+
+## Cost is an estimate, shown to superusers only
+
+Each reply stores the token counts Anthropic reports and a cost worked out from the prices on
+Administration, Models at that moment. The Console invoice is the exact figure. Users never see
+cost or token counts, on any page or in any response.
+
+## Spending limits
+
+A chat stops answering when its cost reaches its limit (CHAT_LIMIT_USD, 20 by default, or the
+chat's own limit set by a superuser). The superusers (or ADMIN_NOTIFY_EMAILS) are emailed once
+per chat. The check runs before a reply starts, so a chat can pass its limit by one reply.
+MONTHLY_CAP_USD is an optional stop for the whole site.
+
+## Project files: whole when they fit, search when they do not
+
+A project's text (text and code files, PDF text from pdftotext) is sent whole in the system
+prompt with a cache breakpoint, so follow up questions read it at the cached price. When it is
+larger than CONTEXT_BUDGET_TOKENS, each question instead gets the best matching passages from
+PostgreSQL full text search over file_chunks. Pictures and scanned PDFs (no text layer, up to
+20 MB and 100 pages) go to Claude as they are, with the first message.
+
+## No server side model fallback
+
+The model picker lets a chat use any shown model, and the cost estimate depends on knowing which
+model answered, so the API's fallback option is not used. A refused reply is shown as such.
+
+## Thinking is left at the model's default
+
+The request does not set `thinking` or effort. Current models think adaptively on their own.
+
+## Sharing by exact email
+
+To share a chat or project the owner types the member's full email. There is no search and no
+list of members, so customers cannot discover each other.
+
+## Invite and reset links are shown to the superuser
+
+The link is emailed and also shown once on the user's page with a Copy button, so it can be sent
+by text. It is single use, stored only as a hash, and opening it asks for a click before it is
+used, so a mail scanner that fetches links does not use it up.
