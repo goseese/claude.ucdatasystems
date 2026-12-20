@@ -11,10 +11,12 @@ Collaboration site where invited customers chat with Claude about shared project
 - nginx: `deploy/nginx/claude.ucdatasystems.com.conf`
 - Database: local PostgreSQL, database and login `claude_collab` (made by the MCP installer)
 
-## MCP install
+## New server
 
-```
-sudo bash /opt/claude-collab/deploy/mcp/install.sh
-```
+1. Launch Ubuntu 24.04, open ports 22, 80 and 443, point DNS at it.
+2. Add a root deploy key to this repo and clone it to `/opt/claude-collab`.
+3. `sudo CERTBOT_EMAIL=you@example.com bash /opt/claude-collab/deploy/setup-server.sh`
 
-It prints the connector URL. Treat it like a password.
+That installs Node, PostgreSQL, nginx with HTTPS, the firewall, the `collab` user and the MCP
+server (`deploy/mcp/install.sh`), and prints the MCP connector URL. Treat it like a password.
+The web app is installed by `deploy/install.sh` once it exists.
