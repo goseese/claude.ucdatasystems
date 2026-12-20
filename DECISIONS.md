@@ -69,3 +69,14 @@ allow-popups allow-popups-to-escape-sandbox"` and no `allow-same-origin`, so it 
 its own and cannot read this site, its cookies or the person's session. For the same reason there
 is no "open in a new tab" (a blob page opened that way would run as this site); Download saves
 the file instead. Never add `allow-same-origin` to that frame.
+
+## Large scanned PDFs are read with OCR in the background (2026-12-20)
+
+A PDF with no text layer that is too large to send to Claude as pictures (over 20 MB or 100
+pages) used to be refused. In a project it is now accepted with status `reading` and read page by
+page by services/ocr.js: pdftoppm draws a page at 200 dpi, tesseract (English) reads it, and the
+text is stored like any PDF's text, with page breaks, so search mode and page references work.
+One file at a time, two pages at once, at low priority. Each page's text is kept on disk until
+the file is done, so a deploy or reboot carries on where it stopped. Small scans still go to
+Claude as pictures, which reads drawings and tables better than OCR text. Chat attachments are
+not read this way: a large scan belongs in a project.

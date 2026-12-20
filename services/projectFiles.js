@@ -6,11 +6,12 @@ const files = require("./files");
 
 async function insertFile(project, name, storagePath, size, userId)
 {
-    const info = await files.extract(files.absolute(storagePath), name, size);
+    const info = await files.extract(files.absolute(storagePath), name, size, true);
     const row =
     {
         project_id: project.id, name: name, mime: info.mime || "application/octet-stream", kind: info.kind || "text",
-        size_bytes: size, storage_path: storagePath, status: info.error ? "failed" : "ready", error: info.error,
+        size_bytes: size, storage_path: storagePath, status: info.error ? "failed" : (info.needsOcr ? "reading" : "ready"), error: info.error,
+        ocr_page: info.needsOcr ? 0 : null,
         // PostgreSQL text cannot hold a NUL character.
         text_content: info.text ? info.text.replace(/\u0000/g, "") : null,
         token_estimate: info.text ? files.estimateTokens(info.text) : 0,
@@ -25,7 +26,8 @@ async function insertFile(project, name, storagePath, size, userId)
             await knex(T("file_chunks")).insert(chunks.slice(i, i + 200));
         }
     }
-    return { id: id, failed: !!info.error, error: info.error };
+    if (info.needsOcr) { require("./ocr").enqueue(id); }
+    return { id: id, failed: !!info.error, error: info.error, reading: info.needsOcr ? info.pages : 0 };
 }
 
 // One multer file. Returns { added, failed, skipped, errors: [text] }.
@@ -34,7 +36,8 @@ async function addUpload(project, upload, userId)
     const name = files.originalName(upload);
     const kind = files.kindOf(name);
     const folder = "p" + project.id;
-    const out = { added: 0, failed: 0, skipped: 0, errors: [] };
+    // reading: names of scanned PDFs whose pages are now being read in the background.
+    const out = { added: 0, failed: 0, skipped: 0, errors: [], reading: [] };
     if (!kind)
     {
         await fs.promises.unlink(upload.path).catch(() => {});
@@ -62,6 +65,7 @@ async function addUpload(project, upload, userId)
             const rel = await files.storeBuffer(data, folder, f.name);
             const r = await insertFile(project, f.name, rel, data.length, userId);
             if (r.failed) { out.failed++; out.errors.push(f.name + ": " + r.error); } else { out.added++; }
+            if (r.reading) { out.reading.push({ name: f.name, pages: r.reading }); }
         }
         if (!unpacked.files.length) { out.errors.push(name + ": no supported files inside."); }
         return out;
@@ -69,6 +73,7 @@ async function addUpload(project, upload, userId)
     const rel = await files.store(upload.path, folder, name);
     const r = await insertFile(project, name, rel, upload.size, userId);
     if (r.failed) { out.failed = 1; out.errors.push(name + ": " + r.error); } else { out.added = 1; }
+    if (r.reading) { out.reading.push({ name: name, pages: r.reading }); }
     return out;
 }
 

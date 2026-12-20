@@ -47,6 +47,8 @@ async function boot()
     require("fs").mkdirSync(env.uploadDir, { recursive: true });
     // A reply that was being written when the process last stopped can never finish.
     await knex("chats").whereNotNull("busy_epoch").update({ busy_epoch: null });
+    // Scanned PDFs that were being read carry on from the page they had reached.
+    await require("./services/ocr").resume();
 
     state.ready = true;
     logger.info({ ms: Date.now() - state.startedAt }, "boot complete");

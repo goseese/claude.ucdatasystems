@@ -81,10 +81,10 @@ async function pdfPages(file)
 }
 
 // Reads one stored file. Returns { kind, mime, text, pages, sendNative, error }.
-async function extract(file, name, size)
+async function extract(file, name, size, allowOcr)
 {
     const kind = kindOf(name);
-    const out = { kind: kind, mime: mimeOf(name, kind), text: null, pages: null, sendNative: false, error: null };
+    const out = { kind: kind, mime: mimeOf(name, kind), text: null, pages: null, sendNative: false, needsOcr: false, error: null };
     try
     {
         if (kind === "text")
@@ -106,9 +106,13 @@ async function extract(file, name, size)
             {
                 out.sendNative = true;      // a scan: Claude reads the pages as images
             }
+            else if (allowOcr && out.pages)
+            {
+                out.needsOcr = true;        // a large scan: its pages are read in the background (services/ocr.js)
+            }
             else
             {
-                out.error = "This PDF has no text to read (it looks scanned) and is too large to send as pictures. Split it into parts under 100 pages and 20 MB.";
+                out.error = "This PDF has no text to read (it looks scanned) and is too large to send as pictures. Add it to a project instead: large scanned manuals are read there.";
             }
         }
         else if (kind === "image")

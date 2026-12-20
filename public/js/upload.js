@@ -49,6 +49,13 @@
                 if (r.added) { setTimeout(function () { location.reload(); }, 6000); }
                 return;
             }
+            if (r.reading && r.reading.length)
+            {
+                var names = r.reading.map(function (f) { return f.name + " (" + f.pages + " pages)"; }).join(", ");
+                say("Uploaded. " + names + " is a scanned document, so its pages are now being read one by one. That takes a while. Progress shows in the list below.");
+                setTimeout(function () { location.reload(); }, 4000);
+                return;
+            }
             location.reload();
         };
         xhr.onerror = function () { busy = false; say("The upload failed. Check your connection and try again.", true); };

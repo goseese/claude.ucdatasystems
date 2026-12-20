@@ -80,7 +80,7 @@
     </div>
   <% } else { %>
   <div class="overflow-x-auto">
-    <table class="table">
+    <table class="table" id="files-list" data-reading-url="<%= base %>/reading">
       <thead><tr><th>File</th><th>Size</th><th>Status</th><% if (canEdit) { %><th></th><% } %></tr></thead>
       <tbody>
         <% for (const f of files) { %>
@@ -89,6 +89,7 @@
           <td class="whitespace-nowrap text-muted-foreground"><%= size(Number(f.size_bytes)) %><% if (f.page_count) { %>, <%= f.page_count %> page<%= Number(f.page_count) === 1 ? "" : "s" %><% } %></td>
           <td>
             <% if (f.status === "failed") { %><span class="badge badge-red" title="<%= f.error %>">Not readable</span><div class="mt-1 max-w-xs text-xs text-muted-foreground"><%= f.error %></div>
+            <% } else if (f.status === "reading") { %><span class="badge badge-amber" data-reading="<%= fmt.uid(f.uid) %>">Reading scanned pages: <span data-done><%= f.ocr_page || 0 %></span> of <%= f.page_count %></span><div class="mt-1 max-w-xs text-xs text-muted-foreground">This runs on its own. You can leave this page. Claude can use the file once it is done.</div>
             <% } else if (f.kind === "image") { %><span class="badge badge-green">Ready (picture)</span>
             <% } else if (f.send_native) { %><span class="badge badge-green" title="This PDF has no text layer, so Claude reads its pages as pictures.">Ready (scanned)</span>
             <% } else { %><span class="badge badge-green">Ready</span><% } %>
@@ -109,6 +110,7 @@
   <% } %>
 </div>
 <% if (canEdit) { %><script src="/js/upload.js?v=<%= assetV %>" defer></script><% } %>
+<script src="/js/reading.js?v=<%= assetV %>" defer></script>
 <% } %>
 
 <% if (tab === "instructions") { %>

@@ -75,7 +75,7 @@ router.get("/:uid", async (req, res, next) =>
         if (!found) { return next(notFoundError()); }
         const project = found.project;
         const fileRows = await knex(T("project_files")).where({ project_id: project.id }).whereNull("delete_epoch")
-            .select("uid", "name", "kind", "size_bytes", "status", "error", "token_estimate", "page_count", "send_native", "created_epoch").orderBy("name");
+            .select("uid", "name", "kind", "size_bytes", "status", "error", "token_estimate", "page_count", "send_native", "ocr_page", "created_epoch").orderBy("name");
         // Chats in the project that this user may open: their own and those shared with them
         // (every chat for a superuser).
         const chatQ = knex(T("chats") + " as c").join(T("users") + " as u", "u.id", "c.owner_id").where("c.project_id", project.id).whereNull("c.delete_epoch")
@@ -168,7 +168,7 @@ router.post("/:uid/files", (req, res, next) =>
                 await clean();
                 return res.status(422).json({ error: uploadErr.code === "LIMIT_FILE_SIZE" ? "A file is larger than " + settings.get("MAX_UPLOAD_MB", 200) + " MB." : "The upload did not arrive whole. Try again." });
             }
-            const total = { added: 0, failed: 0, skipped: 0, errors: [] };
+            const total = { added: 0, failed: 0, skipped: 0, errors: [], reading: [] };
             for (const up of req.files || [])
             {
                 try
@@ -176,6 +176,7 @@ router.post("/:uid/files", (req, res, next) =>
                     const r = await projectFiles.addUpload(project, up, req.user.id);
                     total.added += r.added; total.failed += r.failed; total.skipped += r.skipped;
                     total.errors = total.errors.concat(r.errors);
+                    total.reading = total.reading.concat(r.reading || []);
                 }
                 catch (err)
                 {
@@ -191,6 +192,19 @@ router.post("/:uid/files", (req, res, next) =>
         }
         catch (err) { next(err); }
     });
+});
+
+// Progress of scanned PDFs being read, polled by the Files tab (public/js/upload.js).
+router.get("/:uid/reading", async (req, res, next) =>
+{
+    try
+    {
+        const found = await access.projectFor(req.user, req.params.uid);
+        if (!found) { return next(notFoundError()); }
+        const rows = await knex(T("project_files")).where({ project_id: found.project.id, status: "reading" }).whereNull("delete_epoch").select("uid", "ocr_page", "page_count");
+        res.json({ files: rows.map((r) => ({ uid: String(r.uid).toLowerCase(), done: r.ocr_page || 0, pages: r.page_count || 0 })) });
+    }
+    catch (err) { next(err); }
 });
 
 router.get("/:uid/files/:fuid", async (req, res, next) =>

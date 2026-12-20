@@ -57,7 +57,12 @@ runuser -u postgres -- psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -qc "CREATE EXTENSI
 
 # 4. Packages, then migrations and seeds as the app user. The app user must be able to read them.
 #    pdftotext and pdfinfo (poppler-utils) read the text out of uploaded PDFs.
-command -v pdftotext >/dev/null || { apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq poppler-utils >/dev/null; }
+#    tesseract (tesseract-ocr) reads scanned pages (services/ocr.js).
+if ! command -v pdftotext >/dev/null || ! command -v tesseract >/dev/null
+then
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq poppler-utils tesseract-ocr >/dev/null
+fi
 npm ci --omit=dev --no-audit --no-fund
 chmod -R go+rX node_modules
 runuser -u "$APP_USER" -- env -i HOME="$APP_HOME" PATH="$PATH" node scripts/migrate.js
