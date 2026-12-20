@@ -96,14 +96,24 @@ function explain(err)
     return { message: message, detail: detail.slice(0, 480) };
 }
 
-// Streams one reply. onText(text) gets each piece as it arrives. Returns the final message
-// (content, usage, stop_reason). Thinking is left to each model's default (adaptive on current
-// models); only the text of the answer is shown and stored.
-async function reply(params, onText)
+// Models that take adaptive thinking with a readable summary. Older ones (Haiku 4.5, the 4.5 and
+// 3.x families) reject it, so they are asked without the thinking setting.
+function showsThinking(model)
+{
+    return !/haiku-4|sonnet-4-5|opus-4-5|opus-4-1|opus-4-0|sonnet-4-0|-3-/.test(String(model));
+}
+
+// Streams one reply. on.text(piece) gets each piece of the answer, on.thinking(piece) each piece
+// of Claude's own summary of its thinking, on.started() fires when Claude begins. Returns the
+// final message (content, usage, stop_reason). Thinking stays adaptive (the model decides how
+// much); display "summarized" only makes it visible, so people see progress while they wait.
+// Only the text of the answer is stored.
+async function reply(params, on)
 {
     const c = getClient();
     if (!c) { const e = new Error("no API key"); e.noKey = true; throw e; }
-    const stream = c.messages.stream(
+    const safe = (fn, arg) => { try { if (fn) { fn(arg); } } catch (err) { logger.warn({ err: err.message }, "stream write failed"); } };
+    const request =
     {
         model: params.model,
         max_tokens: Number(settings.get("MAX_OUTPUT_TOKENS", 16000)),
@@ -111,8 +121,12 @@ async function reply(params, onText)
         messages: params.messages,
         // Caches the conversation so far; the project's files have their own breakpoint (services/context.js).
         cache_control: params.cacheControl
-    });
-    stream.on("text", (delta) => { try { onText(delta); } catch (err) { logger.warn({ err: err.message }, "stream write failed"); } });
+    };
+    if (showsThinking(params.model)) { request.thinking = { type: "adaptive", display: "summarized" }; }
+    const stream = c.messages.stream(request);
+    stream.on("connect", () => safe(on.started));
+    stream.on("thinking", (delta) => safe(on.thinking, delta));
+    stream.on("text", (delta) => safe(on.text, delta));
     return stream.finalMessage();
 }
 

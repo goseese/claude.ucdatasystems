@@ -198,10 +198,27 @@ async function send(chat, user, text, uploads, emit, showCost)
         }
         const built = await context.build(chat, rows, attachments, writers.length > 1, names);
 
+        // Progress notes for the person waiting (public/js/chat.js lists them with a timer).
+        const note = (text) => emit({ type: "status", text: text });
+        const many = (n, one, more) => n + " " + (n === 1 ? one : more);
+        const info = built.info;
+        if (info.attachments) { note("Read " + many(info.attachments, "attachment", "attachments") + " from your message."); }
+        if (built.mode === "full") { note("Read " + many(info.textFiles, "file", "files") + " from the project " + info.project + "."); }
+        if (built.mode === "search") { note("The project's files are large, so searched them for your question: " + (info.passages ? many(info.passages, "matching passage", "matching passages") + " found." : "no matching passage found.")); }
+        if (info.pictures) { note("Added " + many(info.pictures, "picture or scanned page set", "pictures or scanned page sets") + " from the project."); }
+        if (rows.length > 1) { note("Included the earlier messages in this chat (" + (rows.length - 1) + ")."); }
+        const modelName = price.display_name || chat.model;
+        note("Sending your question to " + modelName + ".");
+
         let final;
         try
         {
-            final = await claude.reply({ model: chat.model, system: built.system, messages: built.messages, cacheControl: context.cacheControl() }, (piece) => emit({ type: "text", text: piece }));
+            final = await claude.reply({ model: chat.model, system: built.system, messages: built.messages, cacheControl: context.cacheControl() },
+            {
+                started: () => note(modelName + " received it and is working."),
+                thinking: (piece) => emit({ type: "thinking", text: piece }),
+                text: (piece) => emit({ type: "text", text: piece })
+            });
         }
         catch (err)
         {

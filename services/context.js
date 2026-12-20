@@ -97,6 +97,9 @@ async function build(chat, rows, attachments, multiUser, names)
         }
     }
 
+    // What was gathered, in plain numbers, for the progress notes shown while Claude works.
+    const info = { project: project ? project.name : null, textFiles: 0, pictures: 0, passages: null, attachments: 0 };
+    if (mode !== "none") { info.textFiles = projectFiles.filter((f) => f.text_content).length; }
     const messages = [];
     const last = rows[rows.length - 1];
     for (const m of rows)
@@ -111,6 +114,7 @@ async function build(chat, rows, attachments, multiUser, names)
         if (messages.length === 0 && projectFiles.length)
         {
             const natives = projectFiles.filter((f) => f.kind === "image" || f.send_native).slice(0, MAX_PROJECT_IMAGES);
+            info.pictures = natives.length;
             for (const f of natives)
             {
                 content.push({ type: "text", text: "Project file: " + f.name });
@@ -132,13 +136,15 @@ async function build(chat, rows, attachments, multiUser, names)
         if (mode === "search" && m.id === last.id)
         {
             const found = await searchPassages(project.id, m.content);
+            info.passages = found ? found.split("<passage file=").length - 1 : 0;
             content.push({ type: "text", text: found ? "Passages from the project's files that match this question:\n\n" + found : "No passage in the project's files matched this question." });
         }
         const who = multiUser && m.user_id && names[m.user_id] ? names[m.user_id] + ": " : "";
         content.push({ type: "text", text: who + m.content });
         messages.push({ role: "user", content: content });
     }
-    return { system: system, messages: messages, mode: mode, project: project };
+    info.attachments = (attachments.get(last.id) || []).length;
+    return { system: system, messages: messages, mode: mode, project: project, info: info };
 }
 
 module.exports = { build, searchPassages, cacheControl };

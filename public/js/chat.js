@@ -171,6 +171,84 @@
         return wrap;
     }
 
+    // The progress box above a reply while Claude works: what is happening now, how long it has
+    // been, each step so far, and Claude's own notes on its thinking as they arrive. It folds shut
+    // when the answer starts and stays on the page (until a reload) so it can be opened again.
+    function startWork(holder)
+    {
+        var began = Date.now();
+        var box = document.createElement("details");
+        box.className = "work";
+        box.open = true;
+        var summary = document.createElement("summary");
+        var spin = document.createElement("span");
+        spin.className = "work-spin";
+        var now = document.createElement("span");
+        now.className = "min-w-0 truncate";
+        var time = document.createElement("span");
+        time.className = "work-time";
+        summary.appendChild(spin);
+        summary.appendChild(now);
+        summary.appendChild(time);
+        var steps = document.createElement("ul");
+        steps.className = "work-steps";
+        var thinking = null;
+        box.appendChild(summary);
+        box.appendChild(steps);
+        holder.appendChild(box);
+
+        function secs() { return Math.floor((Date.now() - began) / 1000); }
+        function clock(s) { return s < 60 ? s + " s" : Math.floor(s / 60) + " min " + (s % 60) + " s"; }
+        var phase = "Working";
+        function tick() { time.textContent = clock(secs()); }
+        tick();
+        var timer = setInterval(tick, 1000);
+        var over = false;
+
+        return {
+            step: function (label)
+            {
+                var li = document.createElement("li");
+                var at = document.createElement("span");
+                at.textContent = secs() + " s";
+                var what = document.createElement("span");
+                what.textContent = label;
+                li.appendChild(at);
+                li.appendChild(what);
+                steps.appendChild(li);
+                now.textContent = label;
+            },
+            think: function (piece)
+            {
+                if (!thinking)
+                {
+                    this.step("Claude is thinking it through. Its notes appear below.");
+                    thinking = document.createElement("div");
+                    thinking.className = "work-thinking";
+                    box.appendChild(thinking);
+                    now.textContent = "Claude is thinking";
+                }
+                thinking.appendChild(document.createTextNode(piece));
+                thinking.scrollTop = thinking.scrollHeight;
+            },
+            writing: function ()
+            {
+                this.step("Claude is writing the answer.");
+                box.open = false;
+            },
+            done: function ()
+            {
+                if (over) { return; }
+                over = true;
+                clearInterval(timer);
+                spin.remove();
+                now.textContent = "Worked for " + clock(secs()) + ". Open to see the steps.";
+                time.textContent = "";
+                box.open = false;
+            }
+        };
+    }
+
     function setBusy(on)
     {
         busy = on;
@@ -191,6 +269,7 @@
         data.append("text", message);
         picked.forEach(function (f) { data.append("files", f, f.name); });
         addUserBubble(message, picked.map(function (f) { return f.name; }));
+        var picked0 = picked.length;
         picked = [];
         drawChips();
         text.value = "";
@@ -198,11 +277,13 @@
 
         var holder = document.createElement("div");
         var out = document.createElement("div");
-        out.className = "md typing";
+        out.className = "md";
+        var work = startWork(holder);
         holder.appendChild(out);
         list.appendChild(holder);
         toBottom();
         setBusy(true);
+        work.step(picked0 ? "Sending your message and " + picked0 + (picked0 === 1 ? " file." : " files.") : "Sending your message.");
 
         var raw = "";
         var pending = false;
@@ -216,18 +297,33 @@
 
         function handle(event)
         {
-            if (event.type === "text")
+            if (event.type === "status")
             {
+                var stuck = nearBottom();
+                work.step(event.text);
+                if (stuck) { toBottom(); }
+            }
+            else if (event.type === "thinking")
+            {
+                var low = nearBottom();
+                work.think(event.text);
+                if (low) { toBottom(); }
+            }
+            else if (event.type === "text")
+            {
+                if (!raw) { work.writing(); out.classList.add("typing"); }
                 raw += event.text;
                 if (!pending) { pending = true; setTimeout(paint, 80); }
             }
-            else if (event.type === "user" && event.problems && event.problems.length)
+            else if (event.type === "user")
             {
-                showError("Not attached: " + event.problems.join(" "));
+                work.step("Message saved.");
+                if (event.problems && event.problems.length) { showError("Not attached: " + event.problems.join(" ")); }
             }
             else if (event.type === "done")
             {
                 raw = event.full || raw;
+                work.done();
                 out.classList.remove("typing");
                 render(out, raw, true);
                 if (event.title) { document.getElementById("chat-title").textContent = event.title; document.title = event.title; }
@@ -246,6 +342,7 @@
             else if (event.type === "error")
             {
                 finished = true;
+                work.done();
                 out.classList.remove("typing");
                 if (raw) { render(out, raw, true); } else { holder.remove(); }
                 showError(event.message + (event.detail ? " (" + event.detail + ")" : ""));
@@ -285,6 +382,7 @@
             {
                 if (!finished)
                 {
+                    work.done();
                     out.classList.remove("typing");
                     if (raw) { render(out, raw, true); } else { holder.remove(); }
                     showError("The connection was lost before the reply finished. Reload the page to see what was saved.");
@@ -292,6 +390,7 @@
             })
             .catch(function ()
             {
+                work.done();
                 out.classList.remove("typing");
                 if (!raw) { holder.remove(); }
                 showError("The message could not be sent. Check your connection and try again.");

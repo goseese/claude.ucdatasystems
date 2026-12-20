@@ -50,3 +50,13 @@ list of members, so customers cannot discover each other.
 The link is emailed and also shown once on the user's page with a Copy button, so it can be sent
 by text. It is single use, stored only as a hash, and opening it asks for a click before it is
 used, so a mail scanner that fetches links does not use it up.
+
+## Progress is shown while Claude works (2026-12-20)
+
+Jeff asked for feedback during the wait, as verbose as possible. The reply stream now carries
+`status` events (what the server did: files read, passages found, model asked) and `thinking`
+events, and the chat page lists them in a box with a running timer. To have something to show,
+requests set `thinking: { type: "adaptive", display: "summarized" }`: still adaptive (the model
+decides how much to think), only made visible. This replaces "Thinking is left at the model's
+default" above for models that accept it (services/claude.js `showsThinking`). The notes are not
+stored: after a reload only the answer remains.
