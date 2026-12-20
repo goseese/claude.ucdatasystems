@@ -130,6 +130,84 @@
         };
     }
 
+    // A memory entry Claude drafted, shown under its reply. Nothing is stored in the project's
+    // memory until someone presses Save. Not now sets it aside, and Claude will not draft it again.
+    function memoryCard(holder, messageId, draft, state)
+    {
+        var card = document.createElement("div");
+        card.className = "memo";
+        var head = document.createElement("div");
+        head.className = "memo-head";
+        head.textContent = "For the project memory: " + (draft.title || "");
+        var body = document.createElement("div");
+        body.className = "memo-body";
+        [["Problem", draft.problem], ["Cause", draft.cause], ["Solution", draft.solution]].forEach(function (pair)
+        {
+            if (!pair[1]) { return; }
+            var p = document.createElement("div");
+            var b = document.createElement("b");
+            b.textContent = pair[0] + ": ";
+            p.appendChild(b);
+            p.appendChild(document.createTextNode(pair[1]));
+            body.appendChild(p);
+        });
+        var foot = document.createElement("div");
+        foot.className = "memo-foot";
+        card.appendChild(head);
+        card.appendChild(body);
+        card.appendChild(foot);
+
+        function settled(label)
+        {
+            foot.textContent = "";
+            var note = document.createElement("span");
+            note.className = "text-xs text-muted-foreground";
+            note.textContent = label;
+            foot.appendChild(note);
+        }
+        function act(action, button)
+        {
+            button.disabled = true;
+            fetch("/chats/" + uid + "/messages/" + messageId + "/memory", { method: "POST", headers: { "Content-Type": "application/json", "x-csrf-token": csrf }, body: JSON.stringify({ action: action }) })
+                .then(function (res) { return res.json().then(function (j) { return { ok: res.ok, body: j }; }); })
+                .then(function (r)
+                {
+                    if (!r.ok) { button.disabled = false; showError(r.body.error || "That did not work. Try again."); return; }
+                    settled(action === "save" ? "Saved to the project memory. You can edit it on the project's Memory tab." : "Set aside. Not saved.");
+                })
+                .catch(function () { button.disabled = false; showError("That did not work. Check your connection and try again."); });
+        }
+        if (state === "saved") { settled("Saved to the project memory. You can edit it on the project's Memory tab."); }
+        else if (state === "dismissed") { settled("Set aside. Not saved."); }
+        else
+        {
+            var save = document.createElement("button");
+            save.type = "button";
+            save.className = "btn btn-primary btn-sm";
+            save.textContent = "Save to project memory";
+            save.addEventListener("click", function () { act("save", save); });
+            var skip = document.createElement("button");
+            skip.type = "button";
+            skip.className = "btn btn-ghost btn-sm";
+            skip.textContent = "Not now";
+            skip.addEventListener("click", function () { act("dismiss", skip); });
+            var hint = document.createElement("span");
+            hint.className = "text-xs text-muted-foreground";
+            hint.textContent = "Your name and today's date are added.";
+            foot.appendChild(save);
+            foot.appendChild(skip);
+            foot.appendChild(hint);
+        }
+        holder.appendChild(card);
+    }
+
+    var drafted = list.querySelectorAll("[data-memory]");
+    for (var d = 0; d < drafted.length; d++)
+    {
+        try { memoryCard(drafted[d], drafted[d].getAttribute("data-message"), JSON.parse(drafted[d].getAttribute("data-memory")), drafted[d].getAttribute("data-memory-state")); }
+        catch (e) { /* a draft that cannot be read is not shown */ }
+    }
+
     var existing = list.querySelectorAll("[data-md]");
     for (var i = 0; i < existing.length; i++) { render(existing[i], existing[i].textContent, true); }
 
@@ -387,6 +465,7 @@
                 work.done();
                 out.classList.remove("typing");
                 render(out, raw, true);
+                if (event.memory) { memoryCard(holder, event.id, event.memory, "draft"); toBottom(); }
                 var pages = out.querySelectorAll("[data-preview]");
                 if (pages.length) { pages[pages.length - 1].click(); }
                 if (event.title) { document.getElementById("chat-title").textContent = event.title; document.title = event.title; }

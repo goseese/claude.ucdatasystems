@@ -54,7 +54,7 @@
             <div class="bubble-user"><%= m.content %></div>
           </div>
         <% } else if (m.content) { %>
-          <div data-message="<%= m.id %>">
+          <div data-message="<%= m.id %>" <% if (m.memory_state && project) { %>data-memory="<%= m.memory_draft %>" data-memory-state="<%= m.memory_state %>"<% } %>>
             <div class="md" data-md><%= m.content %></div>
             <% if (isSuper) { %><div class="mt-1.5 text-xs text-muted-foreground tabular-nums" title="Only you see this.">$<%= Number(m.cost_usd).toFixed(4) %> · <%= m.model %> · <%= (m.input_tokens + m.cache_read_tokens + m.cache_write_tokens).toLocaleString() %> in (<%= m.cache_read_tokens.toLocaleString() %> cached), <%= m.output_tokens.toLocaleString() %> out</div><% } %>
           </div>

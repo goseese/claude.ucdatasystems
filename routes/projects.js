@@ -97,14 +97,39 @@ router.get("/:uid", async (req, res, next) =>
             owner: { name: owner.display_name || owner.email, isMe: owner.id === req.user.id },
             shares: found.canEdit ? await access.sharedWith("project", project.id) : [],
             sizes: projectFiles.summary(fileRows, Number(settings.get("CONTEXT_BUDGET_TOKENS", 150000))),
-            maxMb: Number(settings.get("MAX_UPLOAD_MB", 200)), cost: null, tab: ["files", "instructions", "sharing"].includes(req.query.tab) ? req.query.tab : "chats"
+            maxMb: Number(settings.get("MAX_UPLOAD_MB", 200)), cost: null, tab: ["files", "instructions", "sharing", "memory"].includes(req.query.tab) ? req.query.tab : "chats",
+            memory: { text: project.memory || "", max: require("../services/memory").MAX_MEMORY, when: project.memory_updated_epoch, by: null }
         };
+        if (project.memory_updated_by)
+        {
+            const who = await knex(T("users")).where({ id: project.memory_updated_by }).first();
+            view.memory.by = who ? (who.display_name || who.email) : null;
+        }
         if (req.user.is_superadmin)
         {
             const r = await knex(T("chats")).where({ project_id: project.id }).sum({ n: "total_cost" }).first();
             view.cost = Number(r.n || 0);
         }
         res.render("projects/show", view);
+    }
+    catch (err) { next(err); }
+});
+
+// The project's memory, edited by hand. Anyone who can use the project may change it.
+router.post("/:uid/memory", async (req, res, next) =>
+{
+    try
+    {
+        const found = await access.projectFor(req.user, req.params.uid);
+        if (!found) { return next(notFoundError()); }
+        const r = await require("../services/memory").setMemory(found.project, req.body.memory, req.user);
+        if (r.error) { req.flash("danger", r.error); }
+        else
+        {
+            await activity.log(req, "memory_edited", { entity_type: "project", entity_uid: found.project.uid, detail: found.project.name });
+            req.flash("success", "Memory saved.");
+        }
+        res.redirect(url(found.project) + "?tab=memory");
     }
     catch (err) { next(err); }
 });

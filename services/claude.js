@@ -123,6 +123,7 @@ async function reply(params, on)
         cache_control: params.cacheControl
     };
     if (showsThinking(params.model)) { request.thinking = { type: "adaptive", display: "summarized" }; }
+    if (params.tools && params.tools.length) { request.tools = params.tools; }
     const stream = c.messages.stream(request);
     stream.on("connect", () => safe(on.started));
     stream.on("thinking", (delta) => safe(on.thinking, delta));

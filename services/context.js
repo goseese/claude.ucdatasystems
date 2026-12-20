@@ -8,6 +8,7 @@
 // question instead, and the system prompt only lists the file names.
 // Project images and scanned PDFs ride on the first user message, so they are cached with the
 // conversation.
+const memory = require("./memory");
 const fs = require("fs");
 const { knex, T } = require("../db/knex");
 const settings = require("../config/settings");
@@ -97,6 +98,13 @@ async function build(chat, rows, attachments, multiUser, names)
         }
     }
 
+    // The project's memory comes after the files, so saving an entry does not undo the files' cache.
+    let tools = null;
+    if (project)
+    {
+        system.push({ type: "text", text: memory.block(project) });
+        tools = [memory.tool];
+    }
     // What was gathered, in plain numbers, for the progress notes shown while Claude works.
     const info = { project: project ? project.name : null, textFiles: 0, pictures: 0, passages: null, attachments: 0 };
     if (mode !== "none") { info.textFiles = projectFiles.filter((f) => f.text_content).length; }
@@ -106,7 +114,7 @@ async function build(chat, rows, attachments, multiUser, names)
     {
         if (m.role === "assistant")
         {
-            if (m.content) { messages.push({ role: "assistant", content: m.content }); }
+            if (m.content) { messages.push({ role: "assistant", content: m.content + (project ? memory.siteNote(m) : "") }); }
             continue;
         }
         const content = [];
@@ -144,7 +152,8 @@ async function build(chat, rows, attachments, multiUser, names)
         messages.push({ role: "user", content: content });
     }
     info.attachments = (attachments.get(last.id) || []).length;
-    return { system: system, messages: messages, mode: mode, project: project, info: info };
+    info.memory = !!(project && (project.memory || "").trim());
+    return { system: system, messages: messages, mode: mode, project: project, info: info, tools: tools };
 }
 
 module.exports = { build, searchPassages, cacheControl };

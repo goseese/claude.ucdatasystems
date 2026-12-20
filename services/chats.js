@@ -1,4 +1,5 @@
 // Chats: creating one, the spending limits, and sending a message through to Claude.
+const memory = require("./memory");
 const fs = require("fs");
 const { knex, T, nowEpoch, insertId } = require("../db/knex");
 const settings = require("../config/settings");
@@ -206,6 +207,7 @@ async function send(chat, user, text, uploads, emit, showCost)
         if (built.mode === "full") { note("Read " + many(info.textFiles, "file", "files") + " from the project " + info.project + "."); }
         if (built.mode === "search") { note("The project's files are large, so searched them for your question: " + (info.passages ? many(info.passages, "matching passage", "matching passages") + " found." : "no matching passage found.")); }
         if (info.pictures) { note("Added " + many(info.pictures, "picture or scanned page set", "pictures or scanned page sets") + " from the project."); }
+        if (info.memory) { note("Read the project's memory of problems already solved."); }
         if (rows.length > 1) { note("Included the earlier messages in this chat (" + (rows.length - 1) + ")."); }
         const modelName = price.display_name || chat.model;
         note("Sending your question to " + modelName + ".");
@@ -213,7 +215,7 @@ async function send(chat, user, text, uploads, emit, showCost)
         let final;
         try
         {
-            final = await claude.reply({ model: chat.model, system: built.system, messages: built.messages, cacheControl: context.cacheControl() },
+            final = await claude.reply({ model: chat.model, system: built.system, messages: built.messages, tools: built.tools, cacheControl: context.cacheControl() },
             {
                 started: () => note(modelName + " received it and is working."),
                 thinking: (piece) => emit({ type: "thinking", text: piece }),
@@ -230,6 +232,9 @@ async function send(chat, user, text, uploads, emit, showCost)
         }
 
         let answer = final.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+        // A memory entry Claude drafted (services/memory.js). It is only a draft until a person saves it.
+        const draft = built.tools ? memory.draftFrom(final) : null;
+        if (draft && !answer.trim()) { answer = "I wrote up this fix for the project memory. Save it below if it looks right."; }
         if (final.stop_reason === "refusal" && !answer) { answer = "Claude declined to answer this message."; }
         if (final.stop_reason === "max_tokens") { answer += "\n\n(The reply was cut off because it reached the length limit. Ask Claude to continue.)"; }
         const usage = final.usage || {};
@@ -239,11 +244,13 @@ async function send(chat, user, text, uploads, emit, showCost)
             chat_id: chat.id, role: "assistant", content: answer, model: chat.model,
             input_tokens: usage.input_tokens || 0, output_tokens: usage.output_tokens || 0,
             cache_write_tokens: usage.cache_creation_input_tokens || 0, cache_read_tokens: usage.cache_read_input_tokens || 0,
-            cost_usd: dollars.toFixed(6), stop_reason: final.stop_reason || null, created_epoch: nowEpoch()
+            cost_usd: dollars.toFixed(6), stop_reason: final.stop_reason || null, created_epoch: nowEpoch(),
+            memory_draft: draft ? JSON.stringify(draft) : null, memory_state: draft ? "draft" : null
         }).returning("id"));
         await knex(T("chats")).where({ id: chat.id }).update({ total_cost: knex.raw("total_cost + ?", [dollars.toFixed(6)]), updated_epoch: nowEpoch() });
         const fresh = await knex(T("chats")).where({ id: chat.id }).first();
         const done = { type: "done", id: String(replyId), title: title, full: answer };
+        if (draft) { done.memory = draft; }
         if (showCost)
         {
             done.cost = dollars;

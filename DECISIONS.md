@@ -80,3 +80,16 @@ One file at a time, two pages at once, at low priority. Each page's text is kept
 the file is done, so a deploy or reboot carries on where it stopped. Small scans still go to
 Claude as pictures, which reads drawings and tables better than OCR text. Chat attachments are
 not read this way: a large scan belongs in a project.
+
+## Project memory (2026-12-20)
+
+Jeff asked for a project to keep a memory of problems fixed (problem, cause, solution). Each
+project has one Markdown text (`projects.memory`) that every chat in the project is given, after
+the files so a new entry does not undo the files' cache. Claude cannot write it. It has one tool,
+`draft_memory_entry`, and is told to call it once, only after the person confirms the fix worked
+("yes that got it"), and not to ask or repeat. The draft shows under the reply with Save and Not
+now; Save appends the entry with the date (SITE_TIMEZONE) and the saver's name. Jeff's rules:
+anybody who can use the project can save, read and edit the memory, and mistakes are fixed by
+editing the text directly on the project's Memory tab. The tool call is never answered with a
+tool result: replies are stored as text, and a "[Site note: ...]" line under an earlier reply
+tells Claude what became of its draft. Chats outside a project have no memory and no tool.

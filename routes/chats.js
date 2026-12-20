@@ -70,7 +70,7 @@ router.get("/:uid", async (req, res, next) =>
         if (!found) { return next(notFoundError()); }
         const chat = found.chat;
         const isSuper = !!req.user.is_superadmin;
-        const cols = ["m.id", "m.role", "m.content", "m.user_id", "m.created_epoch", "m.model", "u.display_name", "u.email"];
+        const cols = ["m.id", "m.role", "m.content", "m.user_id", "m.created_epoch", "m.model", "m.memory_draft", "m.memory_state", "u.display_name", "u.email"];
         // A reply's error text can quote the API, so only a superuser's page gets it.
         if (isSuper) { cols.push("m.cost_usd", "m.input_tokens", "m.output_tokens", "m.cache_write_tokens", "m.cache_read_tokens", "m.error"); }
         else { cols.push(knex.raw("(m.error is not null) as failed")); }
@@ -146,6 +146,26 @@ async function chatsDiscard(list)
 }
 
 // Anyone who can open the chat can change its model; it applies from the next message.
+// Save a reply's drafted memory entry into the project's memory, or set it aside. Anyone who can
+// open the chat may do either.
+router.post("/:uid/messages/:mid/memory", async (req, res, next) =>
+{
+    try
+    {
+        if (!/^\d{1,15}$/.test(String(req.params.mid))) { return next(notFoundError()); }
+        const found = await access.chatFor(req.user, req.params.uid);
+        if (!found) { return next(notFoundError()); }
+        const action = req.body && req.body.action;
+        if (action !== "save" && action !== "dismiss") { return res.status(422).json({ error: "Unknown action." }); }
+        const memory = require("../services/memory");
+        const r = action === "save" ? await memory.saveDraft(found.chat, req.params.mid, req.user) : await memory.dismissDraft(found.chat, req.params.mid);
+        if (r.error) { return res.status(409).json({ error: r.error }); }
+        if (action === "save") { await activity.log(req, "memory_entry_saved", { entity_type: "project", entity_uid: r.project.uid, detail: r.project.name }); }
+        res.json({ ok: true, state: action === "save" ? "saved" : "dismissed" });
+    }
+    catch (err) { next(err); }
+});
+
 router.post("/:uid/model", async (req, res, next) =>
 {
     try

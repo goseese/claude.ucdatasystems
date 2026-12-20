@@ -1,7 +1,7 @@
 <%
   const base = "/projects/" + project.uid;
   const size = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
-  const tabs = [["chats", "Chats"], ["files", "Files (" + files.length + ")"], ["instructions", canEdit ? "Instructions" : "About"]];
+  const tabs = [["chats", "Chats"], ["files", "Files (" + files.length + ")"], ["memory", "Memory"], ["instructions", canEdit ? "Instructions" : "About"]];
   if (canEdit) { tabs.push(["sharing", "Sharing" + (shares.length ? " (" + shares.length + ")" : "")]); }
 %>
 <div class="flex flex-wrap items-start justify-between gap-3">
@@ -111,6 +111,33 @@
 </div>
 <% if (canEdit) { %><script src="/js/upload.js?v=<%= assetV %>" defer></script><% } %>
 <script src="/js/reading.js?v=<%= assetV %>" defer></script>
+<% } %>
+
+<% if (tab === "memory") { %>
+<div class="card mt-4 max-w-4xl">
+  <div class="card-body">
+    <p class="text-sm text-muted-foreground">Claude reads this in every chat in the project. When someone confirms a fix worked, Claude drafts an entry and they save it with one button. Anyone on the project can also correct or add to it here.</p>
+    <form method="post" action="<%= base %>/memory" class="mt-4 space-y-3">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="label" for="memory">Project memory</label>
+      <textarea class="input h-auto min-h-96 py-2 font-mono text-[13px] leading-relaxed" id="memory" name="memory" rows="22" maxlength="<%= memory.max %>" placeholder="Nothing saved yet. Entries look like this:
+
+## 2026-12-20 | Compressor alarm will not reset
+- Saved by: Jeff
+- Chat: Freezer alarm
+
+**Problem:** ...
+
+**Cause:** ...
+
+**Solution:** ..."><%= memory.text %></textarea>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <span class="text-xs text-muted-foreground"><% if (memory.when) { %>Last changed <%= fmt.epoch(memory.when, "America/Chicago") %><%= memory.by ? " by " + memory.by : "" %>.<% } else { %>Not changed yet.<% } %></span>
+        <button class="btn btn-primary" type="submit">Save memory</button>
+      </div>
+    </form>
+  </div>
+</div>
 <% } %>
 
 <% if (tab === "instructions") { %>
