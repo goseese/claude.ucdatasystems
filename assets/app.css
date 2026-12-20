@@ -152,6 +152,11 @@
     .md table { @apply block overflow-x-auto; }
     .code-bar { @apply flex items-center justify-between border-b px-3 py-1.5 font-sans text-xs text-muted-foreground; }
     .typing::after { content: ""; @apply ml-0.5 inline-block h-4 w-2 animate-pulse rounded-sm bg-foreground/60 align-middle; }
+    /* Side panel for a web page Claude wrote: the whole screen on a phone, the right half on a
+       wide screen. */
+    .preview { @apply fixed inset-0 z-[60] flex flex-col bg-background lg:static lg:z-auto lg:w-1/2 lg:shrink-0 lg:border-l; }
+    .preview[hidden] { display: none; }
+    .preview iframe { @apply block size-full border-0; }
     /* Progress while Claude works on a reply (public/js/chat.js). */
     .work { @apply mb-3 rounded-lg border bg-muted/40 text-sm; }
     .work > summary { @apply flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-muted-foreground select-none; }

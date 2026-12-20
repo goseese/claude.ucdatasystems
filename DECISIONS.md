@@ -60,3 +60,12 @@ requests set `thinking: { type: "adaptive", display: "summarized" }`: still adap
 decides how much to think), only made visible. This replaces "Thinking is left at the model's
 default" above for models that accept it (services/claude.js `showsThinking`). The notes are not
 stored: after a reload only the answer remains.
+
+## Web pages Claude writes open in a sandboxed side panel (2026-12-20)
+
+An html or svg code block in a reply gets a Preview button, and a new reply that holds one opens
+the panel by itself. The page runs in an iframe with `sandbox="allow-scripts allow-forms
+allow-popups allow-popups-to-escape-sandbox"` and no `allow-same-origin`, so it has an origin of
+its own and cannot read this site, its cookies or the person's session. For the same reason there
+is no "open in a new tab" (a blob page opened that way would run as this site); Download saves
+the file instead. Never add `allow-same-origin` to that frame.

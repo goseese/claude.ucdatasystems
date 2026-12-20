@@ -52,10 +52,71 @@
             copy.textContent = "Copy";
             copy.addEventListener("click", copier(code, copy));
             bar.appendChild(name);
+            if (isPage(lang, code.textContent))
+            {
+                var show = document.createElement("button");
+                show.type = "button";
+                show.className = "ml-auto mr-3 font-medium text-foreground hover:underline cursor-pointer";
+                show.textContent = "Preview";
+                show.setAttribute("data-preview", "");
+                show.addEventListener("click", previewer(code));
+                bar.appendChild(show);
+            }
             bar.appendChild(copy);
             code.parentNode.insertBefore(bar, code);
         }
     }
+
+    // A code block that is a web page (or a drawing) the side panel can show.
+    function isPage(lang, source)
+    {
+        if (lang === "html" || lang === "svg" || lang === "xhtml") { return true; }
+        return /^\s*(<!doctype html|<html[\s>]|<svg[\s>])/i.test(source);
+    }
+
+    // The side panel. The page runs in a sandboxed frame: scripts work, but with no
+    // allow-same-origin it has an origin of its own, so it cannot read this site, its cookies or
+    // the person's sign in. No "open in a new tab": a page opened that way would run as this site.
+    var panel = document.getElementById("preview");
+    var panelBody = document.getElementById("preview-body");
+    var shown = "";
+
+    function openPreview(source)
+    {
+        shown = source;
+        panelBody.textContent = "";
+        var frame = document.createElement("iframe");
+        frame.setAttribute("sandbox", "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox");
+        frame.setAttribute("referrerpolicy", "no-referrer");
+        frame.title = "Page preview";
+        frame.srcdoc = source;
+        panelBody.appendChild(frame);
+        panel.hidden = false;
+    }
+
+    function previewer(code)
+    {
+        return function () { openPreview(code.textContent); };
+    }
+
+    document.getElementById("preview-close").addEventListener("click", function ()
+    {
+        panel.hidden = true;
+        panelBody.textContent = "";
+    });
+    document.getElementById("preview-reload").addEventListener("click", function () { if (shown) { openPreview(shown); } });
+    document.getElementById("preview-download").addEventListener("click", function ()
+    {
+        if (!shown) { return; }
+        var svg = /^\s*<svg[\s>]/i.test(shown);
+        var link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([shown], { type: svg ? "image/svg+xml" : "text/html" }));
+        link.download = svg ? "drawing.svg" : "page.html";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+    });
 
     function copier(code, button)
     {
@@ -326,6 +387,8 @@
                 work.done();
                 out.classList.remove("typing");
                 render(out, raw, true);
+                var pages = out.querySelectorAll("[data-preview]");
+                if (pages.length) { pages[pages.length - 1].click(); }
                 if (event.title) { document.getElementById("chat-title").textContent = event.title; document.title = event.title; }
                 if (isSuper && typeof event.cost === "number")
                 {

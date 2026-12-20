@@ -2,7 +2,8 @@
   const files = {};
   for (const f of attached) { (files[f.message_id] = files[f.message_id] || []).push(f); }
 %>
-<div class="flex min-h-0 flex-1 flex-col" id="chat" data-uid="<%= chat.uid %>" data-super="<%= isSuper ? '1' : '' %>" <% if (openShare) { %>data-open-dialog="dlg-share"<% } %>>
+<div class="flex min-h-0 flex-1" id="chat" data-uid="<%= chat.uid %>" data-super="<%= isSuper ? '1' : '' %>" <% if (openShare) { %>data-open-dialog="dlg-share"<% } %>>
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col" id="chat-main">
   <!-- Chat bar: title, project, model, actions -->
   <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b bg-card px-4 py-2.5 lg:px-6">
     <div class="min-w-0 flex-1">
@@ -83,6 +84,19 @@
       <p class="mt-1.5 text-center text-xs text-muted-foreground">Enter sends. Shift and Enter starts a new line. Claude can make mistakes, so check anything important.</p>
     </div>
   </div>
+  </div>
+
+  <!-- Side panel: shows a web page Claude wrote (public/js/chat.js). The page runs in a sandboxed
+       frame with no access to this site or the person's sign in. -->
+  <aside class="preview" id="preview" hidden>
+    <div class="flex h-[49px] shrink-0 items-center gap-2 border-b bg-card px-3">
+      <span class="min-w-0 flex-1 truncate text-sm font-semibold">Page preview</span>
+      <button class="btn btn-ghost btn-sm" type="button" id="preview-reload" title="Run the page again from the start"><%- icon("refresh") %>Reload</button>
+      <button class="btn btn-ghost btn-sm" type="button" id="preview-download" title="Save the page as a file"><%- icon("download") %>Download</button>
+      <button class="btn btn-ghost btn-sm btn-icon" type="button" id="preview-close" title="Close" aria-label="Close the preview"><%- icon("x") %></button>
+    </div>
+    <div class="min-h-0 flex-1 bg-white" id="preview-body"></div>
+  </aside>
 </div>
 
 <% if (canEdit) { %>
