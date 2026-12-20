@@ -22,7 +22,7 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;       // the API's limit for one image
 const MAX_NATIVE_PDF_BYTES = 20 * 1024 * 1024; // a scanned PDF sent as is
 const MAX_NATIVE_PDF_PAGES = 100;
 const ZIP_MAX_ENTRIES = 2000;
-const ZIP_MAX_BYTES = 300 * 1024 * 1024;       // unpacked
+const ZIP_MAX_BYTES = 1024 * 1024 * 1024;      // unpacked
 
 function extOf(name)
 {
@@ -201,7 +201,8 @@ function remove(storagePath)
     return fs.promises.unlink(absolute(storagePath)).catch(() => {});
 }
 
-// The supported files inside a zip, as [{ name, data }], and how many entries were left out.
+// The supported files inside a zip, as [{ name, size, read() }], and how many entries were left
+// out. read() unpacks that one file, so a large zip is never held unpacked in memory all at once.
 // Names keep their folder path. Entries that are folders, links, hidden, unsupported, or would
 // climb out of the folder are skipped.
 function unzip(zipFile)
@@ -225,7 +226,7 @@ function unzip(zipFile)
         if (hidden || unsafe || isLink || !kind || kind === "zip") { skipped++; continue; }
         total += e.header.size;
         if (total > ZIP_MAX_BYTES) { throw new Error("The zip unpacks to more than " + Math.round(ZIP_MAX_BYTES / 1048576) + " MB."); }
-        files.push({ name: name.slice(0, 390), data: e.getData() });
+        files.push({ name: name.slice(0, 390), size: e.header.size, read: () => e.getData() });
     }
     return { files: files, skipped: skipped };
 }
@@ -238,7 +239,7 @@ function uploader(maxFiles)
     return multer(
     {
         dest: tmp,
-        limits: { fileSize: Number(settings.get("MAX_UPLOAD_MB", 50)) * 1024 * 1024, files: maxFiles || 20 }
+        limits: { fileSize: Number(settings.get("MAX_UPLOAD_MB", 200)) * 1024 * 1024, files: maxFiles || 20 }
     });
 }
 

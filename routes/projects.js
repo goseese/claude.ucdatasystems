@@ -97,7 +97,7 @@ router.get("/:uid", async (req, res, next) =>
             owner: { name: owner.display_name || owner.email, isMe: owner.id === req.user.id },
             shares: found.canEdit ? await access.sharedWith("project", project.id) : [],
             sizes: projectFiles.summary(fileRows, Number(settings.get("CONTEXT_BUDGET_TOKENS", 150000))),
-            maxMb: Number(settings.get("MAX_UPLOAD_MB", 50)), cost: null, tab: ["files", "instructions", "sharing"].includes(req.query.tab) ? req.query.tab : "chats"
+            maxMb: Number(settings.get("MAX_UPLOAD_MB", 200)), cost: null, tab: ["files", "instructions", "sharing"].includes(req.query.tab) ? req.query.tab : "chats"
         };
         if (req.user.is_superadmin)
         {
@@ -166,7 +166,7 @@ router.post("/:uid/files", (req, res, next) =>
             if (uploadErr)
             {
                 await clean();
-                return res.status(422).json({ error: uploadErr.code === "LIMIT_FILE_SIZE" ? "A file is larger than " + settings.get("MAX_UPLOAD_MB", 50) + " MB." : "The upload did not arrive whole. Try again." });
+                return res.status(422).json({ error: uploadErr.code === "LIMIT_FILE_SIZE" ? "A file is larger than " + settings.get("MAX_UPLOAD_MB", 200) + " MB." : "The upload did not arrive whole. Try again." });
             }
             const total = { added: 0, failed: 0, skipped: 0, errors: [] };
             for (const up of req.files || [])

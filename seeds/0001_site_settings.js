@@ -16,7 +16,7 @@ const DEFAULTS =
     { key: "LOGIN_MAX_FAILURES", value: "10", kind: "int", group: "general", description: "Failed logins per email or IP within the window before lockout.", min: 3, max: 100 },
     { key: "LOGIN_WINDOW_MINUTES", value: "15", kind: "int", group: "general", description: "Window for counting failed logins.", min: 1, max: 120 },
     { key: "USERS_CREATE_PROJECTS", value: "1", kind: "bool", group: "general", description: "Users can create their own projects. Off: only superusers create projects, users work in projects shared with them." },
-    { key: "MAX_UPLOAD_MB", value: "50", kind: "int", group: "general", description: "Largest file a user can upload, in megabytes. nginx allows 60.", min: 1, max: 60 },
+    { key: "MAX_UPLOAD_MB", value: "200", kind: "int", group: "general", description: "Largest file a user can upload, in megabytes. Pictures and text files stop at 5 MB each, and a scanned PDF with no text at 20 MB, whatever this says.", min: 1, max: 200 },
     { key: "ADMIN_NOTIFY_EMAILS", value: null, kind: "string", group: "general", description: "Who is emailed when a chat reaches its spending limit: addresses separated by commas. Blank: every superuser." },
 
     // Claude (services/claude.js).

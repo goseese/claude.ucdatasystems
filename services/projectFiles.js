@@ -56,8 +56,11 @@ async function addUpload(project, upload, userId)
         out.skipped = unpacked.skipped;
         for (const f of unpacked.files)
         {
-            const rel = await files.storeBuffer(f.data, folder, f.name);
-            const r = await insertFile(project, f.name, rel, f.data.length, userId);
+            let data;
+            try { data = f.read(); }
+            catch (err) { out.failed++; out.errors.push(f.name + ": could not be unpacked."); continue; }
+            const rel = await files.storeBuffer(data, folder, f.name);
+            const r = await insertFile(project, f.name, rel, data.length, userId);
             if (r.failed) { out.failed++; out.errors.push(f.name + ": " + r.error); } else { out.added++; }
         }
         if (!unpacked.files.length) { out.errors.push(name + ": no supported files inside."); }
