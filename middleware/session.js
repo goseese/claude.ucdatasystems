@@ -4,7 +4,7 @@ const env = require("../config/env");
 const settings = require("../config/settings");
 const { knex, T } = require("../db/knex");
 
-function build()
+async function build()
 {
     const store = new ConnectSessionKnexStore(
     {
@@ -13,6 +13,9 @@ function build()
         createTable: false,          // owned by migration 0001
         cleanupInterval: 15 * 60 * 1000
     });
+    // The store looks for its table once, when it is made, and fails every request for good if the
+    // database did not answer then. Waiting here lets boot fail and try again with a new store.
+    await store.ready;
 
     const hours = settings.get("SESSION_HOURS", 168);
 

@@ -68,14 +68,45 @@ chmod -R go+rX node_modules
 runuser -u "$APP_USER" -- env -i HOME="$APP_HOME" PATH="$PATH" node scripts/migrate.js
 runuser -u "$APP_USER" -- env -i HOME="$APP_HOME" PATH="$PATH" node scripts/seed.js
 
-# 5. pm2 as the app user, started through env -i so no root environment reaches the app, and the
-#    pm2-collab systemd unit so it comes back after a reboot.
-runuser -u "$APP_USER" -- env -i HOME="$APP_HOME" PATH="$PATH" pm2 startOrReload ecosystem.config.js
-runuser -u "$APP_USER" -- env -i HOME="$APP_HOME" PATH="$PATH" pm2 save
-if [ ! -f /etc/systemd/system/pm2-$APP_USER.service ]
+# 5. pm2 and the app always run inside the pm2-collab service, never as children of whatever ran this
+#    script: a pm2 started from the MCP server used to die whenever that service restarted. systemd
+#    starts the service again however pm2 ends. ExecStartPre clears a pm2 that something else started
+#    outside the service, and ExecStart reads ecosystem.config.js, so no saved process list is needed.
+PM2_UNIT=pm2-$APP_USER
+cat > /etc/systemd/system/$PM2_UNIT.service <<UNIT_EOF
+[Unit]
+Description=claude.ucdatasystems.com web app (pm2)
+Documentation=https://pm2.keymetrics.io/
+After=network.target postgresql.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=forking
+User=$APP_USER
+LimitNOFILE=infinity
+LimitNPROC=infinity
+LimitCORE=infinity
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=PM2_HOME=$APP_HOME/.pm2
+PIDFile=$APP_HOME/.pm2/pm2.pid
+ExecStartPre=-/usr/bin/env pm2 kill
+ExecStart=/usr/bin/env pm2 start $APP_DIR/ecosystem.config.js
+ExecReload=/usr/bin/env pm2 reload all
+ExecStop=/usr/bin/env pm2 kill
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+UNIT_EOF
+systemctl daemon-reload
+systemctl enable $PM2_UNIT >/dev/null 2>&1
+if systemctl is-active --quiet $PM2_UNIT
 then
-    env PATH="$PATH" pm2 startup systemd -u "$APP_USER" --hp "$APP_HOME" >/dev/null
-    echo "== pm2-$APP_USER unit installed"
+    # env -i so no root environment reaches the app.
+    runuser -u "$APP_USER" -- env -i HOME="$APP_HOME" PATH="$PATH" pm2 startOrReload ecosystem.config.js
+else
+    systemctl start $PM2_UNIT
 fi
 
 # 6. nginx site, checked before it is loaded.
@@ -93,6 +124,11 @@ then
     systemctl reload nginx
     echo "== nginx site updated"
 fi
+
+# nginx ships with no restart setting, so a crash would leave it down.
+install -d /etc/systemd/system/nginx.service.d
+printf '[Service]\nRestart=on-failure\nRestartSec=5\n' > /etc/systemd/system/nginx.service.d/restart.conf
+systemctl daemon-reload
 
 # 7. Health.
 for i in $(seq 1 20)
