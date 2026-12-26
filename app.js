@@ -17,8 +17,9 @@ const os = require("os");
 
 // Readiness gate: HTTP listens first so pm2 and health checks see a live process; boot
 // (database, migrations, seeds, settings) runs behind it. Until boot completes every request
-// gets a 503 "starting"; if boot fails the process stays up and /health says why.
-const state = { ready: false, error: null, startedAt: Date.now() };
+// gets a 503 "starting"; if boot fails the process stays up, /health says why, and boot is retried.
+const BOOT_RETRY_MS = 10000;
+const state = { ready: false, error: null, session: null, startedAt: Date.now() };
 
 // A rejected promise nobody awaited must not take the process down; log it and carry on.
 process.on("unhandledRejection", (err) =>
@@ -44,6 +45,7 @@ async function boot()
     }
     await require("./seeds").run(logger);     // idempotent; first boot creates the superadmin
     await settings.reload();
+    state.session = await require("./middleware/session").build();
     require("fs").mkdirSync(env.uploadDir, { recursive: true });
     // A reply that was being written when the process last stopped can never finish.
     await knex("chats").whereNotNull("busy_epoch").update({ busy_epoch: null });
@@ -105,8 +107,7 @@ async function startWeb()
         res.status(503).type("html").send("<!doctype html><meta charset='utf-8'><title>Starting</title><p style='font-family:system-ui;margin:2rem'>" + (state.error ? "The site could not start. See /health for the reason." : "The site is starting; try again in a few seconds.") + "</p>");
     });
 
-    const sessionMiddleware = require("./middleware/session").build();
-    app.use(sessionMiddleware);
+    app.use((req, res, next) => state.session(req, res, next));     // made by boot(), once the database answers
     // Event log request rows (middleware/eventLog.js), right after the session so the start row knows the user.
     app.use(require("./middleware/eventLog").web());
     app.use(require("./middleware/flash"));
@@ -148,15 +149,20 @@ async function startWeb()
 async function main()
 {
     await startWeb();
-    try
+    while (!state.ready)
     {
-        await boot();
-    }
-    catch (err)
-    {
-        state.error = err.message;
-        logger.fatal({ err: err }, "boot failed");
-        // Stay up so /health and the 503 page report the failure instead of a launcher timeout.
+        try
+        {
+            await boot();
+        }
+        catch (err)
+        {
+            state.error = err.message;
+            logger.fatal({ err: err }, "boot failed");
+            // Stay up so /health and the 503 page report the failure instead of a launcher timeout,
+            // and try again: PostgreSQL may only be slow to start. Every boot step is safe to repeat.
+            await new Promise((resolve) => setTimeout(resolve, BOOT_RETRY_MS));
+        }
     }
 }
 

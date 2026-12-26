@@ -19,6 +19,7 @@ const APP_HOME = process.env.APP_HOME || "/var/lib/claude-collab";
 const APP_PORT = Number(process.env.APP_PORT || 3010);
 const MCP_UNIT = "claude-collab-mcp";
 const PG_UNIT = "postgresql";
+const PM2_UNIT = "pm2-" + APP_USER;
 const SCRIPT_DIR = APP_DIR + "/scripts";
 const LOG_DIR = APP_HOME + "/script-logs";
 // A pm2 process name, or one of the system services below.
@@ -97,6 +98,20 @@ function asApp(cmd, args, opts)
     return run("runuser", [ "-u", APP_USER, "--", ...env, cmd, ...args ], opts);
 }
 
+async function pm2Active()
+{
+    return (await run("systemctl", [ "is-active", PM2_UNIT ])).ok;
+}
+
+// A pm2 command starts a pm2 of its own when none is running, and that one would belong to this
+// service and die with it. So the pm2 service is started first; that does nothing when it is up.
+async function pm2(args, opts)
+{
+    const r = await run("systemctl", [ "start", PM2_UNIT ]);
+    if (!r.ok) { return r; }
+    return asApp("pm2", args, opts);
+}
+
 function text(obj)
 {
     return { content: [ { type: "text", text: typeof obj === "string" ? obj : JSON.stringify(obj, null, 1) } ] };
@@ -157,8 +172,7 @@ async function deploy(ref)
     if (has("scripts/seed.js")) { await step("seed", asApp, "node", [ "scripts/seed.js" ], { timeout: 120000 }); }
     if (has("ecosystem.config.js"))
     {
-        await step("pm2 startOrReload", asApp, "pm2", [ "startOrReload", "ecosystem.config.js" ]);
-        await asApp("pm2", [ "save" ]);
+        await step("pm2 startOrReload", (cmd, args) => pm2(args), "pm2", [ "startOrReload", "ecosystem.config.js" ]);
         log.push("== health\n" + await appHealth());
     }
     else
@@ -190,16 +204,21 @@ async function logs(service, lines)
     {
         return text((await run("bash", [ "-c", `tail -n ${n} /var/log/postgresql/postgresql-*-main.log` ])).out);
     }
+    if (!(await pm2Active()))
+    {
+        return text(`${PM2_UNIT} is not running. Its log files are in ${APP_HOME}/.pm2/logs; see also: journalctl -u ${PM2_UNIT}`);
+    }
     return text((await asApp("pm2", [ "logs", service, "--lines", n, "--nostream", "--raw" ])).out);
 }
 
 async function status()
 {
-    const pm2 = await asApp("pm2", [ "jlist" ]);
+    const active = await pm2Active();
+    const list = active ? await asApp("pm2", [ "jlist" ]) : { out: PM2_UNIT + " is not running" };
     let procs = [];
-    try { procs = JSON.parse(pm2.out).map((p) => ({ name: p.name, status: p.pm2_env.status, restarts: p.pm2_env.restart_time, uptime_s: Math.round((Date.now() - p.pm2_env.pm_uptime) / 1000), mem_mb: Math.round(p.monit.memory / 1048576), cpu: p.monit.cpu })); } catch (e) { procs = pm2.out; }
+    try { procs = JSON.parse(list.out).map((p) => ({ name: p.name, status: p.pm2_env.status, restarts: p.pm2_env.restart_time, uptime_s: Math.round((Date.now() - p.pm2_env.pm_uptime) / 1000), mem_mb: Math.round(p.monit.memory / 1048576), cpu: p.monit.cpu })); } catch (e) { procs = list.out; }
     const units = {};
-    for (const u of [ "nginx", PG_UNIT, MCP_UNIT ])
+    for (const u of [ "nginx", PG_UNIT, PM2_UNIT, MCP_UNIT ])
     {
         units[u] = (await run("systemctl", [ "is-active", u ])).out;
     }
@@ -243,18 +262,16 @@ async function processControl(action, target)
         let known = false;
         try
         {
-            known = JSON.parse((await asApp("pm2", [ "jlist" ])).out).some((p) => p.name === target);
+            known = JSON.parse((await pm2([ "jlist" ])).out).some((p) => p.name === target);
         }
         catch (e) { /* pm2 not answering; let pm2 start report it */ }
         if (!known)
         {
-            const r = await asApp("pm2", [ "start", "ecosystem.config.js", "--only", target ]);
-            await asApp("pm2", [ "save" ]);
+            const r = await pm2([ "start", "ecosystem.config.js", "--only", target ]);
             return text({ ok: r.ok, out: r.out });
         }
     }
-    const r = await asApp("pm2", [ action, target ]);
-    await asApp("pm2", [ "save" ]);
+    const r = await pm2([ action, target ]);
     return text({ ok: r.ok, out: r.out });
 }
 

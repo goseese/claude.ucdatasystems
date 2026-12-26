@@ -93,3 +93,16 @@ anybody who can use the project can save, read and edit the memory, and mistakes
 editing the text directly on the project's Memory tab. The tool call is never answered with a
 tool result: replies are stored as text, and a "[Site note: ...]" line under an earlier reply
 tells Claude what became of its draft. Chats outside a project have no memory and no tool.
+
+## The site brings itself back (2026-12-26)
+
+An automatic Ubuntu update on December 25 restarted the services and the site stayed down for a
+day. pm2 had been started by a deploy through the MCP server, so it belonged to that service and
+stopped with it, and nothing started it again. Now deploy/install.sh writes the pm2-collab service
+itself, and pm2 is only ever started through it (`systemctl start pm2-collab`). The service uses
+`Restart=always` because pm2 exits cleanly when it is told to stop, which `on-failure` ignores. It
+starts the app from ecosystem.config.js, not from `pm2 save`, so an app stopped with pm2 comes back
+when the service restarts; to keep the site down use `systemctl stop pm2-collab`. app.js retries
+its boot until PostgreSQL answers, and makes the session store only then, because that store fails
+for good if the database is down when it is made; nginx is restarted if it crashes. PostgreSQL's own service
+is left as Ubuntu ships it, which leaves automatic restart off on purpose.
