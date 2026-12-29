@@ -211,6 +211,7 @@ async function send(chat, user, text, uploads, emit, showCost)
         if (rows.length > 1) { note("Included the earlier messages in this chat (" + (rows.length - 1) + ")."); }
         const modelName = price.display_name || chat.model;
         note("Sending your question to " + modelName + ".");
+        const short = (s) => (s.length > 100 ? s.slice(0, 97) + "..." : s);
 
         let final;
         try
@@ -219,7 +220,9 @@ async function send(chat, user, text, uploads, emit, showCost)
             {
                 started: () => note(modelName + " received it and is working."),
                 thinking: (piece) => emit({ type: "thinking", text: piece }),
-                text: (piece) => emit({ type: "text", text: piece })
+                text: (piece) => emit({ type: "text", text: piece }),
+                opening: (link) => note("Opening " + short(link) + "."),
+                opened: (link, pageTitle, problem) => note((problem ? "Could not open " : "Read ") + short(pageTitle || link) + ".")
             });
         }
         catch (err)
@@ -231,12 +234,13 @@ async function send(chat, user, text, uploads, emit, showCost)
             return emit({ type: "error", message: why.message, detail: showCost ? why.detail : undefined });
         }
 
-        let answer = final.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+        let answer = final.text;
         // A memory entry Claude drafted (services/memory.js). It is only a draft until a person saves it.
-        const draft = built.tools ? memory.draftFrom(final) : null;
+        const draft = built.project ? memory.draftFrom(final) : null;
         if (draft && !answer.trim()) { answer = "I wrote up this fix for the project memory. Save it below if it looks right."; }
         if (final.stop_reason === "refusal" && !answer) { answer = "Claude declined to answer this message."; }
         if (final.stop_reason === "max_tokens") { answer += "\n\n(The reply was cut off because it reached the length limit. Ask Claude to continue.)"; }
+        if (final.stop_reason === "pause_turn") { answer += (answer ? "\n\n" : "") + "(Claude stopped before it was finished. Ask Claude to continue.)"; }
         const usage = final.usage || {};
         const dollars = claude.cost(usage, price);
         const replyId = insertId(await knex(T("messages")).insert(

@@ -106,3 +106,20 @@ when the service restarts; to keep the site down use `systemctl stop pm2-collab`
 its boot until PostgreSQL answers, and makes the session store only then, because that store fails
 for good if the database is down when it is made; nginx is restarted if it crashes. PostgreSQL's own service
 is left as Ubuntu ships it, which leaves automatic restart off on purpose.
+
+## Claude can open links in a chat (2026-12-29)
+
+Jeff asked whether chats could open links and said yes to adding it. Requests carry Anthropic's web
+fetch tool, which opens public pages and PDFs on Anthropic's side; this server never fetches the
+address. WEB_FETCH switches it off. There is no web search.
+- Version `web_fetch_20250910` on purpose: it works on every model. Later versions filter pages by
+  running code first, which makes the steps and cost of a reply harder to predict.
+- `url_sources` leaves out links found inside fetched pages. The risk with this tool is a page that
+  tricks Claude into opening an address that gives away chat or project content, and this way
+  only links from people's messages and attachments can be opened. Do not loosen it lightly.
+- WEB_FETCH_MAX_TOKENS does not limit PDFs: the API applies it to text only. WEB_FETCH_MAX_USES and
+  the chat's spending limit are what hold a big PDF's cost.
+- The API counts WEB_FETCH_MAX_USES per request. A reply Anthropic pauses is carried on in up to 3
+  more requests (services/claude.js `continuation`), so a rare long reply could open more. The tool
+  is not changed between them because that would invalidate Claude's earlier thinking.
+- Only the answer's text is stored, as before. A follow up question opens the link again.
