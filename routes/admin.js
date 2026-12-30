@@ -159,7 +159,7 @@ router.post("/settings/:key", async (req, res, next) =>
 // ---------------------------------------------------------------- Users
 
 const USER_PAGE = 25;
-const USER_SORTS = { email: "u.email", name: "u.display_name", login: "u.last_login_epoch", status: "(u.disabled_epoch is not null)" };
+const USER_SORTS = { email: "u.email", name: "u.display_name", login: "u.last_login_epoch", activity: "last_activity_epoch", status: "(u.disabled_epoch is not null)" };
 
 router.get("/users", async (req, res, next) =>
 {
@@ -188,6 +188,8 @@ router.get("/users", async (req, res, next) =>
         const rows = await base()
             .select("u.id", "u.uid", "u.display_name", "u.email", "u.is_superadmin", "u.last_login_epoch", "u.disabled_epoch", "u.password_hash")
             .select(knex.raw("(select coalesce(sum(c.total_cost), 0) from chats c where c.owner_id = u.id) as cost"))
+            // Newest request in the event log, whose time is in milliseconds.
+            .select(knex.raw("(select max(e.time) / 1000 from event_log e where e.user_id = u.id and e.event = 'request') as last_activity_epoch"))
             .orderByRaw(USER_SORTS[f.sort] + " " + f.dir + " nulls last").orderBy("u.email").limit(USER_PAGE).offset((f.page - 1) * USER_PAGE);
         const link = (extra) =>
         {
@@ -205,7 +207,7 @@ router.get("/users", async (req, res, next) =>
         res.render("admin/users",
         {
             title: "Users", newUser: newUser, linkHours: Number(settings.get("ADMIN_LINK_HOURS", 168)),
-            rows: rows.map((r) => ({ uid: String(r.uid).toLowerCase(), name: r.display_name, email: r.email, isSuper: r.is_superadmin, lastLogin: r.last_login_epoch, off: !!r.disabled_epoch, invited: !r.password_hash, cost: Number(r.cost) })),
+            rows: rows.map((r) => ({ uid: String(r.uid).toLowerCase(), name: r.display_name, email: r.email, isSuper: r.is_superadmin, lastLogin: r.last_login_epoch, lastActivity: r.last_activity_epoch, off: !!r.disabled_epoch, invited: !r.password_hash, cost: Number(r.cost) })),
             f: f, total: total, pages: pages, link: link,
             sortLink: (key) => link({ sort: key, dir: f.sort === key && f.dir === "asc" ? "desc" : "asc", page: 1 })
         });

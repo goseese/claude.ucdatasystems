@@ -24,11 +24,12 @@
           <th>Role</th>
           <th><a href="<%= sortLink('status') %>">Status<%= arrow("status") %></a></th>
           <th><a href="<%= sortLink('login') %>">Last sign in<%= arrow("login") %></a></th>
+          <th><a href="<%= sortLink('activity') %>">Last activity<%= arrow("activity") %></a></th>
           <th class="text-right">Cost</th>
         </tr>
       </thead>
       <tbody>
-        <% if (!rows.length) { %><tr><td colspan="6" class="py-8 text-center text-muted-foreground">No users match.</td></tr><% } %>
+        <% if (!rows.length) { %><tr><td colspan="7" class="py-8 text-center text-muted-foreground">No users match.</td></tr><% } %>
         <% for (const r of rows) { %>
         <tr>
           <td><a class="link" href="/admin/users/<%= r.uid %>"><%= r.email %></a></td>
@@ -40,6 +41,7 @@
             <% } else { %><span class="badge badge-green">Active</span><% } %>
           </td>
           <td class="whitespace-nowrap text-muted-foreground"><%= fmt.ago(r.lastLogin, now) %></td>
+          <td class="whitespace-nowrap text-muted-foreground"><%= fmt.ago(r.lastActivity, now) %></td>
           <td class="text-right tabular-nums">$<%= r.cost.toFixed(2) %></td>
         </tr>
         <% } %>
