@@ -8,6 +8,7 @@ Collaboration site where invited customers chat with Claude about shared project
 - App user: `collab`, home `/var/lib/claude-collab`, uploads in `/var/lib/claude-collab/uploads`
 - Web app: PM2 as `collab`, port 3010
 - MCP server: `deploy/mcp`, systemd unit `claude-collab-mcp`, port 3100, settings in `/etc/claude-collab/mcp.env`
+- Daily model check: `/etc/cron.d/claude-collab` runs `scripts/sync-models.js` at 6 AM (log: `journalctl -t claude-collab-models`)
 - nginx: `deploy/nginx/claude.ucdatasystems.com.conf`
 - Database: local PostgreSQL, database and login `claude_collab` (made by the MCP installer)
 

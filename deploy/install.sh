@@ -130,7 +130,17 @@ install -d /etc/systemd/system/nginx.service.d
 printf '[Service]\nRestart=on-failure\nRestartSec=5\n' > /etc/systemd/system/nginx.service.d/restart.conf
 systemctl daemon-reload
 
-# 7. Health.
+# 7. Daily jobs, run by cron as the app user (times are the server's own). Output goes to the
+#    system log: journalctl -t claude-collab-models
+cat > /etc/cron.d/claude-collab <<CRON_EOF
+# Written by $APP_DIR/deploy/install.sh; changes made here are lost.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+0 6 * * * $APP_USER cd $APP_DIR && node scripts/sync-models.js 2>&1 | logger -t claude-collab-models
+CRON_EOF
+chmod 644 /etc/cron.d/claude-collab
+
+# 8. Health.
 for i in $(seq 1 20)
 do
     if curl -fs http://127.0.0.1:$APP_PORT/health

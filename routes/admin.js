@@ -107,7 +107,7 @@ router.post("/settings/claude/test", async (req, res, next) =>
     {
         try
         {
-            const added = await claude.syncModels();
+            const added = (await claude.syncModels()).length;
             req.flash("success", "Connected to Claude." + (added ? " " + added + " new model" + (added === 1 ? "" : "s") + " added to the Models page, hidden until you set prices." : ""));
         }
         catch (err)
@@ -371,7 +371,7 @@ router.post("/models/sync", async (req, res, next) =>
     {
         try
         {
-            const added = await claude.syncModels();
+            const added = (await claude.syncModels()).length;
             req.flash("success", added ? added + " new model" + (added === 1 ? "" : "s") + " added, hidden until you set prices and show them." : "No new models.");
         }
         catch (err) { req.flash("danger", "Could not list models: " + String(err.message || err).slice(0, 300)); }

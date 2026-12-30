@@ -270,4 +270,4 @@ async function send(chat, user, text, uploads, emit, showCost)
     }
 }
 
-module.exports = { create, send, limitOf, atLimit, monthSpend };
+module.exports = { create, send, limitOf, atLimit, monthSpend, adminAddresses };

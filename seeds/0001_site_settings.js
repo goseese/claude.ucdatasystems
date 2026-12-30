@@ -18,7 +18,7 @@ const DEFAULTS =
     { key: "USERS_CREATE_PROJECTS", value: "1", kind: "bool", group: "general", description: "Users can create their own projects. Off: only superusers create projects, users work in projects shared with them." },
     { key: "MAX_UPLOAD_MB", value: "200", kind: "int", group: "general", description: "Largest file a user can upload, in megabytes. Pictures and text files stop at 5 MB each, and a scanned PDF with no text at 20 MB, whatever this says.", min: 1, max: 200 },
     { key: "SITE_TIMEZONE", value: "America/Chicago", kind: "string", group: "general", description: "Time zone for dates the site writes, such as the date on a project memory entry. An IANA name, for example America/Chicago." },
-    { key: "ADMIN_NOTIFY_EMAILS", value: null, kind: "string", group: "general", description: "Who is emailed when a chat reaches its spending limit: addresses separated by commas. Blank: every superuser." },
+    { key: "ADMIN_NOTIFY_EMAILS", value: null, kind: "string", group: "general", description: "Who is emailed when a chat reaches its spending limit or Anthropic has a new Claude model: addresses separated by commas. Blank: every superuser." },
 
     // Claude (services/claude.js).
     { key: "ANTHROPIC_API_KEY", value: null, kind: "secret", group: "claude", description: "Anthropic API key (sk-ant-...) from platform.claude.com, Settings, API keys. Usage is billed to that Console account." },
