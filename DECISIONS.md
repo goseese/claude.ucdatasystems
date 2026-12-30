@@ -123,3 +123,13 @@ address. WEB_FETCH switches it off. There is no web search.
   more requests (services/claude.js `continuation`), so a rare long reply could open more. The tool
   is not changed between them because that would invalidate Claude's earlier thinking.
 - Only the answer's text is stored, as before. A follow up question opens the link again.
+
+## New Claude models are looked for every day (2026-12-29)
+
+Jeff asked for the model sync to run daily. deploy/install.sh writes /etc/cron.d/claude-collab, which
+runs scripts/sync-models.js as the app user at 6 AM server time. It is the same sync as the Check for
+new models button: a new model is added hidden and without prices, so nobody can use it before a
+superuser prices it. The superusers (or ADMIN_NOTIFY_EMAILS) get one email naming the new models, and
+none on a day without any. A failed run is not emailed: it is in the system log
+(`journalctl -t claude-collab-models`) and the event log, and the next day tries again. The MCP
+`deploy` tool does not write the cron file; only deploy/install.sh does.

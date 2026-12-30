@@ -50,18 +50,20 @@ async function defaultModel()
 }
 
 // Adds models the account can use that the table does not have yet (Models API). New rows start
-// hidden with no prices, so nothing is offered before a superuser has priced it.
+// hidden with no prices, so nothing is offered before a superuser has priced it. Returns the new
+// ones as [{ model_id, display_name }].
 async function syncModels()
 {
     const c = getClient();
     if (!c) { throw new Error("Add the Anthropic API key first (Settings, Claude)."); }
     const have = new Set((await knex(T("model_prices")).select("model_id")).map((r) => r.model_id));
-    let added = 0;
+    const added = [];
     for await (const m of c.models.list({ limit: 100 }))
     {
         if (have.has(m.id)) { continue; }
-        await knex(T("model_prices")).insert({ model_id: m.id, display_name: (m.display_name || m.id).slice(0, 120), hidden: true, sort_order: 500, updated_epoch: nowEpoch() });
-        added++;
+        const name = (m.display_name || m.id).slice(0, 120);
+        await knex(T("model_prices")).insert({ model_id: m.id, display_name: name, hidden: true, sort_order: 500, updated_epoch: nowEpoch() });
+        added.push({ model_id: m.id, display_name: name });
     }
     return added;
 }
