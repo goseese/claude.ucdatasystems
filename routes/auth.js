@@ -164,6 +164,7 @@ router.post("/reset/:token", async (req, res, next) =>
         if (!user || user.delete_epoch !== null) { return resetLinkDead(req, res, row); }
         if (user.disabled_epoch) { return resetLinkDead(req, res, row, "user offline"); }
         await startSession(req, user, { mustSetPassword: true });
+        await users.update(user.id, { last_login_epoch: nowEpoch() });
         req.user = user;
         await activity.log(req, "login_via_reset_link");
         req.flash("info", "Set a new password to continue.");
