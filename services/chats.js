@@ -242,7 +242,7 @@ async function send(chat, user, text, uploads, emit, showCost)
         if (final.stop_reason === "max_tokens") { answer += "\n\n(The reply was cut off because it reached the length limit. Ask Claude to continue.)"; }
         if (final.stop_reason === "pause_turn") { answer += (answer ? "\n\n" : "") + "(Claude stopped before it was finished. Ask Claude to continue.)"; }
         const usage = final.usage || {};
-        const dollars = claude.cost(usage, price);
+        const dollars = final.usages.reduce((sum, u) => sum + claude.cost(u, price), 0);
         const replyId = insertId(await knex(T("messages")).insert(
         {
             chat_id: chat.id, role: "assistant", content: answer, model: chat.model,

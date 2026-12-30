@@ -145,3 +145,10 @@ matches it by the API's display name. This changes "without prices" in the entry
 - When the page cannot be read, or a model has no single clear price (Haiku 5.5 has two, by prompt
   length), the prices stay 0 and the page says which ones to type. Never guess: costs and spending
   limits depend on them.
+
+## Haiku 5.5 costs more on long prompts (2026-12-30)
+
+Anthropic charges 5 times every Haiku 5.5 price for a request whose prompt, cached parts included, is
+over 100,000 tokens. The Models page keeps the lower prices, and `LONG_PROMPT` in services/claude.js
+applies the 5 times. A reply that took several requests is priced one request at a time. If Anthropic
+changes the threshold or the ratio, change it there.

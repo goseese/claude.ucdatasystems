@@ -9,6 +9,10 @@ const logger = require("../config/logger");
 const modelPrices = require("./modelPrices");
 const { knex, T, nowEpoch } = require("../db/knex");
 
+// Models that cost more when one request's whole prompt, cached parts included, is over a size.
+// Every price is multiplied (platform.claude.com/docs/en/about-claude/pricing, Dec 30 2026).
+const LONG_PROMPT = { "claude-haiku-5-5": { over: 100000, times: 5 } };
+
 const MAX_CONTINUES = 3;       // times one reply is carried on after Anthropic pauses it
 
 let client = null;
@@ -94,7 +98,7 @@ async function syncModels()
     return result;
 }
 
-// Dollars for one reply's usage at a model's prices (per million tokens). A 1 hour cache write
+// Dollars for one request's usage at a model's prices (per million tokens). A 1 hour cache write
 // costs twice the input price; a 5 minute write the cache write price.
 function cost(usage, price)
 {
@@ -115,7 +119,9 @@ function cost(usage, price)
         write5m * Number(price.cache_write_usd) +
         write1h * Number(price.input_usd) * 2 +
         Number(usage.cache_read_input_tokens || 0) * Number(price.cache_read_usd);
-    return dollars / 1000000;
+    const long = LONG_PROMPT[price.model_id];
+    const prompt = Number(usage.input_tokens || 0) + write5m + write1h + Number(usage.cache_read_input_tokens || 0);
+    return dollars * (long && prompt > long.over ? long.times : 1) / 1000000;
 }
 
 // A sentence for the person in the chat. Never includes the API's own wording, which can name
@@ -179,7 +185,8 @@ function continuation(message)
 // much); display "summarized" only makes it visible, so people see progress while they wait.
 // on.opening(url) and on.opened(url, title, errorCode) tell when Claude opens a web link.
 // The result's `text` is the answer exactly as it was streamed; only that is stored. A reply that
-// took more than one request comes back as one, with the usage added up.
+// took more than one request comes back as one, with the usage added up; `usages` has the usage of
+// each request, because cost() prices them one by one.
 async function reply(params, on)
 {
     const c = getClient();
@@ -197,7 +204,7 @@ async function reply(params, on)
     if (showsThinking(params.model)) { request.thinking = { type: "adaptive", display: "summarized" }; }
     if (params.tools && params.tools.length) { request.tools = params.tools; }
     const links = new Map();
-    const result = { content: [], usage: null, stop_reason: null, text: "" };
+    const result = { content: [], usage: null, usages: [], stop_reason: null, text: "" };
     let gap = false;       // a link was opened since the last text, so the next text is a new paragraph
     const block = (b) =>
     {
@@ -243,6 +250,7 @@ async function reply(params, on)
         }
         result.content = result.content.concat(message.content);
         result.usage = addUsage(result.usage, message.usage);
+        result.usages.push(message.usage);
         result.stop_reason = message.stop_reason;
         const more = continuation(message);
         if (!more) { return result; }
