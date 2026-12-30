@@ -29,6 +29,9 @@ const DEFAULTS =
     { key: "CONTEXT_BUDGET_TOKENS", value: "150000", kind: "int", group: "claude", description: "A project whose files are larger than this many tokens is not sent whole: each question gets the best matching passages instead.", min: 10000, max: 800000 },
     { key: "MAX_OUTPUT_TOKENS", value: "16000", kind: "int", group: "claude", description: "Longest reply Claude may write, in tokens.", min: 1000, max: 64000 },
     { key: "CACHE_LONG", value: "0", kind: "bool", group: "claude", description: "Keep a project's files cached at Anthropic for 1 hour instead of 5 minutes. Costs more to write, saves when questions come more than 5 minutes apart." },
+    { key: "WEB_FETCH", value: "1", kind: "bool", group: "claude", description: "Claude can open web links that people put in a chat (public pages and PDFs). Off: a link is only text to Claude." },
+    { key: "WEB_FETCH_MAX_USES", value: "5", kind: "int", group: "claude", description: "Most links Claude may open while answering one message.", min: 1, max: 10 },
+    { key: "WEB_FETCH_MAX_TOKENS", value: "25000", kind: "int", group: "claude", description: "Most text Claude reads from one web page, in tokens; the rest of a longer page is left out. 25000 is about 100 KB of text. Does not limit PDFs, which Claude reads whole.", min: 1000, max: 200000 },
 
     { key: "MAIL_DRIVER", value: "none", kind: "string", group: "email", description: "Outbound mail driver." },
     { key: "MAIL_FROM_ADDRESS", value: null, kind: "string", group: "email", description: "Address every email is sent from. Must be a verified sender, or on a verified domain, at the mail provider." },

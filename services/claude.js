@@ -8,6 +8,8 @@ const settings = require("../config/settings");
 const logger = require("../config/logger");
 const { knex, T, nowEpoch } = require("../db/knex");
 
+const MAX_CONTINUES = 3;       // times one reply is carried on after Anthropic pauses it
+
 let client = null;
 let clientKey = null;
 
@@ -70,10 +72,15 @@ function cost(usage, price)
 {
     if (!usage || !price) { return 0; }
     const created = usage.cache_creation || {};
-    const write1h = Number(created.ephemeral_1h_input_tokens || 0);
-    const write5m = created.ephemeral_5m_input_tokens !== undefined && created.ephemeral_5m_input_tokens !== null
+    let write1h = Number(created.ephemeral_1h_input_tokens || 0);
+    let write5m = created.ephemeral_5m_input_tokens !== undefined && created.ephemeral_5m_input_tokens !== null
         ? Number(created.ephemeral_5m_input_tokens)
         : Math.max(0, Number(usage.cache_creation_input_tokens || 0) - write1h);
+    // While Claude opens links, more is written to the cache than the split above says: the SDK
+    // keeps the split from the start of the reply and only updates the total.
+    const more = Math.max(0, Number(usage.cache_creation_input_tokens || 0) - write1h - write5m);
+    if (settings.get("CACHE_LONG", false)) { write1h += more; }
+    else { write5m += more; }
     const dollars =
         Number(usage.input_tokens || 0) * Number(price.input_usd) +
         Number(usage.output_tokens || 0) * Number(price.output_usd) +
@@ -103,11 +110,48 @@ function showsThinking(model)
     return !/haiku-4|sonnet-4-5|opus-4-5|opus-4-1|opus-4-0|sonnet-4-0|-3-/.test(String(model));
 }
 
+// Two usage reports added up, for a reply that took more than one request.
+function addUsage(a, b)
+{
+    if (!a) { return b; }
+    const sum = (x, y) => Number(x || 0) + Number(y || 0);
+    const ca = a.cache_creation || {};
+    const cb = b.cache_creation || {};
+    return {
+        input_tokens: sum(a.input_tokens, b.input_tokens),
+        output_tokens: sum(a.output_tokens, b.output_tokens),
+        cache_creation_input_tokens: sum(a.cache_creation_input_tokens, b.cache_creation_input_tokens),
+        cache_read_input_tokens: sum(a.cache_read_input_tokens, b.cache_read_input_tokens),
+        cache_creation:
+        {
+            ephemeral_5m_input_tokens: sum(ca.ephemeral_5m_input_tokens, cb.ephemeral_5m_input_tokens),
+            ephemeral_1h_input_tokens: sum(ca.ephemeral_1h_input_tokens, cb.ephemeral_1h_input_tokens)
+        }
+    };
+}
+
+// What to send to carry on a reply that stopped before it was finished, or null when it is
+// finished. Anthropic pauses a long turn (pause_turn), and stops before opening a link when Claude
+// called one of the site's own tools at the same moment; that call needs an answer first.
+function continuation(message)
+{
+    const more = [{ role: "assistant", content: message.content }];
+    if (message.stop_reason === "pause_turn") { return more; }
+    if (message.stop_reason !== "tool_use") { return null; }
+    const finished = new Set(message.content.filter((b) => b.type === "web_fetch_tool_result").map((b) => b.tool_use_id));
+    if (!message.content.some((b) => b.type === "server_tool_use" && !finished.has(b.id))) { return null; }
+    const calls = message.content.filter((b) => b.type === "tool_use");
+    more.push({ role: "user", content: calls.map((b) => ({ type: "tool_result", tool_use_id: b.id, content: "Shown to the person." })) });
+    return more;
+}
+
 // Streams one reply. on.text(piece) gets each piece of the answer, on.thinking(piece) each piece
 // of Claude's own summary of its thinking, on.started() fires when Claude begins. Returns the
 // final message (content, usage, stop_reason). Thinking stays adaptive (the model decides how
 // much); display "summarized" only makes it visible, so people see progress while they wait.
-// Only the text of the answer is stored.
+// on.opening(url) and on.opened(url, title, errorCode) tell when Claude opens a web link.
+// The result's `text` is the answer exactly as it was streamed; only that is stored. A reply that
+// took more than one request comes back as one, with the usage added up.
 async function reply(params, on)
 {
     const c = getClient();
@@ -124,11 +168,60 @@ async function reply(params, on)
     };
     if (showsThinking(params.model)) { request.thinking = { type: "adaptive", display: "summarized" }; }
     if (params.tools && params.tools.length) { request.tools = params.tools; }
-    const stream = c.messages.stream(request);
-    stream.on("connect", () => safe(on.started));
-    stream.on("thinking", (delta) => safe(on.thinking, delta));
-    stream.on("text", (delta) => safe(on.text, delta));
-    return stream.finalMessage();
+    const links = new Map();
+    const result = { content: [], usage: null, stop_reason: null, text: "" };
+    let gap = false;       // a link was opened since the last text, so the next text is a new paragraph
+    const block = (b) =>
+    {
+        if (b.type === "server_tool_use" && b.name === "web_fetch")
+        {
+            gap = true;
+            links.set(b.id, String((b.input && b.input.url) || ""));
+            safe(() => on.opening(links.get(b.id)));
+        }
+        else if (b.type === "web_fetch_tool_result")
+        {
+            gap = true;
+            const got = b.content || {};
+            const title = got.content && got.content.title ? String(got.content.title) : "";
+            safe(() => on.opened(links.get(b.tool_use_id) || got.url || "", title, got.type === "web_fetch_result" ? null : got.error_code || "unknown"));
+        }
+    };
+    for (let round = 0; ; round++)
+    {
+        let message;
+        try
+        {
+            const stream = c.messages.stream(request);
+            if (round === 0) { stream.on("connect", () => safe(on.started)); }
+            stream.on("thinking", (delta) => safe(on.thinking, delta));
+            stream.on("text", (delta) =>
+            {
+                const piece = (gap && result.text ? "\n\n" : "") + delta;
+                gap = false;
+                result.text += piece;
+                safe(on.text, piece);
+            });
+            stream.on("contentBlock", block);
+            message = await stream.finalMessage();
+        }
+        catch (err)
+        {
+            // What came before was answered and billed, so it is kept and counted, not thrown away.
+            if (round === 0) { throw err; }
+            logger.error({ model: params.model, err: explain(err).detail }, "claude could not carry on with a reply");
+            result.stop_reason = "pause_turn";
+            return result;
+        }
+        result.content = result.content.concat(message.content);
+        result.usage = addUsage(result.usage, message.usage);
+        result.stop_reason = message.stop_reason;
+        const more = continuation(message);
+        if (!more) { return result; }
+        if (round === MAX_CONTINUES) { result.stop_reason = "pause_turn"; return result; }
+        // The tools stay exactly the same: changing them would make Claude's earlier thinking invalid.
+        request.messages = request.messages.concat(more);
+    }
 }
 
 module.exports = { configured, models, defaultModel, syncModels, cost, explain, reply };

@@ -38,7 +38,8 @@ const SECTIONS =
         ["Connection", ["ANTHROPIC_API_KEY"]],
         ["Spending limits", ["CHAT_LIMIT_USD", "MONTHLY_CAP_USD"]],
         ["Chats", ["BASE_PROMPT", "MAX_OUTPUT_TOKENS"]],
-        ["Project files", ["CONTEXT_BUDGET_TOKENS", "CACHE_LONG"]]
+        ["Project files", ["CONTEXT_BUDGET_TOKENS", "CACHE_LONG"]],
+        ["Web links", ["WEB_FETCH", "WEB_FETCH_MAX_USES", "WEB_FETCH_MAX_TOKENS"]]
     ],
     email: []
 };
