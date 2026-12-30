@@ -6,6 +6,7 @@
 const Anthropic = require("@anthropic-ai/sdk");
 const settings = require("../config/settings");
 const logger = require("../config/logger");
+const modelPrices = require("./modelPrices");
 const { knex, T, nowEpoch } = require("../db/knex");
 
 const MAX_CONTINUES = 3;       // times one reply is carried on after Anthropic pauses it
@@ -49,23 +50,48 @@ async function defaultModel()
     return found ? found.model_id : wanted;
 }
 
-// Adds models the account can use that the table does not have yet (Models API). New rows start
-// hidden with no prices, so nothing is offered before a superuser has priced it. Returns the new
-// ones as [{ model_id, display_name }].
+// Adds models the account can use that the table does not have yet (Models API), hidden, and fills
+// in Anthropic's published prices for every model that has none. A price already there is never
+// changed, and nothing is shown to people until a superuser ticks Shown. Returns
+// { added, priced, unpriced } as lists of { model_id, display_name }, and priceError when the
+// price page could not be read.
 async function syncModels()
 {
     const c = getClient();
     if (!c) { throw new Error("Add the Anthropic API key first (Settings, Claude)."); }
-    const have = new Set((await knex(T("model_prices")).select("model_id")).map((r) => r.model_id));
-    const added = [];
+    const have = new Map((await knex(T("model_prices"))).map((r) => [r.model_id, r]));
+    const noPrices = { input_usd: 0, output_usd: 0, cache_write_usd: 0, cache_read_usd: 0 };
+    const result = { added: [], priced: [], unpriced: [], priceError: null };
+    const blank = [];
     for await (const m of c.models.list({ limit: 100 }))
     {
-        if (have.has(m.id)) { continue; }
         const name = (m.display_name || m.id).slice(0, 120);
-        await knex(T("model_prices")).insert({ model_id: m.id, display_name: name, hidden: true, sort_order: 500, updated_epoch: nowEpoch() });
-        added.push({ model_id: m.id, display_name: name });
+        const row = have.get(m.id);
+        if (!row)
+        {
+            await knex(T("model_prices")).insert({ model_id: m.id, display_name: name, hidden: true, sort_order: 500, updated_epoch: nowEpoch() });
+            result.added.push({ model_id: m.id, display_name: name });
+        }
+        if (!row || Object.keys(noPrices).every((k) => Number(row[k]) === 0)) { blank.push({ model_id: m.id, display_name: name }); }
     }
-    return added;
+    if (!blank.length) { return result; }
+
+    let prices = new Map();
+    try { prices = await modelPrices.published(); }
+    catch (err)
+    {
+        result.priceError = String(err.message || err).slice(0, 200);
+        logger.warn({ err: result.priceError }, "could not read model prices");
+    }
+    for (const m of blank)
+    {
+        const price = prices.get(modelPrices.nameKey(m.display_name));
+        if (!price) { result.unpriced.push(m); continue; }
+        // Only while the prices are still blank, in case someone typed them a moment ago.
+        const filled = await knex(T("model_prices")).where({ model_id: m.model_id }).where(noPrices).update(Object.assign({ updated_epoch: nowEpoch() }, price));
+        if (filled) { result.priced.push(m); }
+    }
+    return result;
 }
 
 // Dollars for one reply's usage at a model's prices (per million tokens). A 1 hour cache write

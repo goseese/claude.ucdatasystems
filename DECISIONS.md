@@ -133,3 +133,15 @@ superuser prices it. The superusers (or ADMIN_NOTIFY_EMAILS) get one email namin
 none on a day without any. A failed run is not emailed: it is in the system log
 (`journalctl -t claude-collab-models`) and the event log, and the next day tries again. The MCP
 `deploy` tool does not write the cron file; only deploy/install.sh does.
+
+## Missing model prices are filled in from Anthropic's price page (2026-12-30)
+
+Jeff asked for prices to fill in when he checks for new models. The Models API has no prices, so
+services/modelPrices.js reads the table on platform.claude.com/docs/en/about-claude/pricing.md and
+matches it by the API's display name. This changes "without prices" in the entry above.
+- Only a model whose four prices are all 0 is filled, new or already in the table. A price that is
+  there, typed or filled earlier, is never changed, so a later price change is not picked up.
+- A model stays hidden until a superuser ticks Shown.
+- When the page cannot be read, or a model has no single clear price (Haiku 5.5 has two, by prompt
+  length), the prices stay 0 and the page says which ones to type. Never guess: costs and spending
+  limits depend on them.

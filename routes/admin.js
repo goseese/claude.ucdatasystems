@@ -100,6 +100,19 @@ router.post("/settings/email/test", async (req, res, next) =>
     catch (err) { next(err); }
 });
 
+// What a check for new models did, as a message for the page.
+function syncFlash(req, result, start)
+{
+    const count = (list) => list.length + " model" + (list.length === 1 ? "" : "s");
+    const names = (list) => list.map((m) => m.display_name).join(", ");
+    const parts = [start || (result.added.length ? "" : "No new models."),
+        result.added.length ? "Added, hidden for now: " + names(result.added) + "." : "",
+        result.priced.length ? "Prices filled in for " + count(result.priced) + ". Tick Shown and Save on the Models page for the ones people can use." : "",
+        result.priceError ? "The prices could not be read from Anthropic's website. Try again later, or type them in." : "",
+        !result.priceError && result.unpriced.length ? "No clear price was found for " + names(result.unpriced) + ". Type the prices in." : ""];
+    req.flash(result.unpriced.length ? "warning" : "success", parts.filter(Boolean).join(" "));
+}
+
 // Checks the API key by listing models, and adds any new ones (hidden) to the Models page.
 router.post("/settings/claude/test", async (req, res, next) =>
 {
@@ -107,8 +120,7 @@ router.post("/settings/claude/test", async (req, res, next) =>
     {
         try
         {
-            const added = (await claude.syncModels()).length;
-            req.flash("success", "Connected to Claude." + (added ? " " + added + " new model" + (added === 1 ? "" : "s") + " added to the Models page, hidden until you set prices." : ""));
+            syncFlash(req, await claude.syncModels(), "Connected to Claude.");
         }
         catch (err)
         {
@@ -371,8 +383,7 @@ router.post("/models/sync", async (req, res, next) =>
     {
         try
         {
-            const added = (await claude.syncModels()).length;
-            req.flash("success", added ? added + " new model" + (added === 1 ? "" : "s") + " added, hidden until you set prices and show them." : "No new models.");
+            syncFlash(req, await claude.syncModels());
         }
         catch (err) { req.flash("danger", "Could not list models: " + String(err.message || err).slice(0, 300)); }
         res.redirect("/admin/models");
